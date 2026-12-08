@@ -123,11 +123,13 @@ Deno.serve(async (req: Request) => {
     });
   } catch {
     await adminClient.from("refunds")
-      .update({ status: "failed", failure_reason: "paystack_unreachable" })
+      .update({ failure_reason: "Paystack request outcome unknown; reconcile before retrying" })
       .eq("id", row.refund_id);
-    return new Response(JSON.stringify({ error: "paystack_unreachable", refund_id: row.refund_id }), {
-      status: 502, headers: JSON_HEADERS,
-    });
+    return new Response(JSON.stringify({
+      error: "paystack_outcome_unknown",
+      status: "pending_reconciliation",
+      refund_id: row.refund_id,
+    }), { status: 202, headers: JSON_HEADERS });
   }
 
   const refundData = await refundResponse.json().catch(() => null);
