@@ -2,7 +2,7 @@
 
 An accommodation marketplace and property-management SaaS for the Nigerian market. Guests discover and book hotels, lodges, guest houses, resorts, hostels, and apartments; accommodation operators manage properties, room inventory, reservations, payments, and operations in one secure, multi-tenant platform.
 
-**Current phase: Phase 2 — Identity & Authentication complete.** Phase 1 established the architecture, Supabase integration, environment, migration directory, tests scaffold, deployment scripts, and docs. Phase 2 adds the profiles table, account status, platform administrators, secure RLS, the full authentication flow (registration, email verification, login, logout, password reset, password change, profile updates, account deactivation), and pgTAP RLS tests. Organizations are NOT implemented yet — that is the next phase.
+**Current phase: Phase 3 — Organizations & Multi-Tenant Authorization complete.** Phase 1 established the architecture, Supabase integration, environment, migration directory, tests scaffold, deployment scripts, and docs. Phase 2 added profiles, account status, platform administrators, and the full authentication flow. Phase 3 adds organizations, organization members, property-specific memberships, organization invitations, a granular permission taxonomy, server-enforced RBAC with RLS, a membership audit log, and an organization-management interface (create, invite, accept/reject, change roles, remove members, org switcher). Properties are stubbed here and extended in Phase 4.
 
 ---
 
@@ -40,11 +40,13 @@ Netlodge/
 │       │   ├── auth/callback/     # Supabase auth callback (verif + reset)
 │       │   ├── account-deactivated/  # Post-deactivation page
 │       │   └── dashboard/
-│       │       ├── page.tsx       # Dashboard home
-│       │       └── settings/{profile,password,deactivate}  # Account settings
+│       │       ├── page.tsx       # Dashboard home (org list, invites, create)
+│       │       ├── actions.ts     # create org, accept/reject invitation
+│       │       ├── organizations/[orgId]/  # Org detail (members, invite)
+│       │       └── settings/{profile,password,deactivate}
 │       ├── components/
 │       │   ├── ui/                # Reusable primitives (Button, Input, Card, Label, Badge)
-│       │   └── dashboard/         # Header, SettingsNav
+│       │   └── dashboard/         # Header, SettingsNav, OrganizationSwitcher
 │       ├── lib/
 │       │   ├── supabase/          # client.ts, server.ts, middleware.ts, admin.ts
 │       │   └── utils.ts           # cn(), formatMoney(), slugify()
@@ -67,11 +69,15 @@ Netlodge/
 │   ├── migrations/                # Versioned SQL migrations
 │   │   ├── 20261208000001_extensions_enums_helpers.sql
 │   │   ├── 20261208000002_profiles_auth.sql
-│   │   └── 20261208000003_platform_admins.sql
+│   │   ├── 20261208000003_platform_admins.sql
+│   │   ├── 20261208000004_organizations_members_rbac.sql
+│   │   ├── 20261208000005_properties_property_memberships.sql
+│   │   └── 20261208000006_organization_invitations.sql
 │   ├── functions/                 # Edge Functions (added in later phases)
 │   └── tests/                     # pgTAP database tests
 │       ├── 0001_extensions_enums.test.sql
-│       └── 0002_profiles_platform_admins.test.sql
+│       ├── 0002_profiles_platform_admins.test.sql
+│       └── 0003_organizations_multi_tenant.test.sql
 ├── scripts/
 │   ├── dev.sh                     # Start web dev server
 │   ├── supabase-start.sh          # Start local Supabase stack
@@ -81,7 +87,8 @@ Netlodge/
 │   ├── development-setup.md
 │   ├── deployment.md
 │   ├── environment-variables.md
-│   └── identity-and-auth.md       # Phase 2 identity model + bootstrap
+│   ├── identity-and-auth.md       # Phase 2 identity model + bootstrap
+│   └── roles-and-permissions.md   # Phase 3 RBAC + permission taxonomy
 ├── .env.example                   # Placeholders only — copy to apps/web/.env.local
 ├── .gitignore
 └── README.md
@@ -179,7 +186,8 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 - Every migration documents: purpose, dependencies, assumptions, rollback guidance.
 - Phase 1 ships `0001_extensions_enums_helpers.sql` — extensions, enum types, and helper functions.
 - Phase 2 ships `0002_profiles_auth.sql` (profiles, account status, RLS, signup trigger, phone-verification columns) and `0003_platform_admins.sql` (platform admins, admin helpers, grant/revoke/bootstrap functions, admin profile-access policy).
-- Business tables for the marketplace (organizations, properties, bookings, payments, ledger) arrive in subsequent phases.
+- Phase 3 ships `0004_organizations_members_rbac.sql` (organizations, members, RBAC helpers, permission taxonomy, create_organization, change/remove member, audit events), `0005_properties_property_memberships.sql` (properties stub, property memberships, property-scoped RBAC, has_property_permission), and `0006_organization_invitations.sql` (invitations, invite/accept/reject/revoke).
+- Business tables for the marketplace (property details, inventory, bookings, payments, ledger) arrive in subsequent phases.
 
 ---
 
@@ -188,9 +196,9 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 | Phase | Scope | Status |
 |---|---|---|
 | 1 — Foundation | Architecture, Supabase integration, env, migration dir, tests scaffold, docs, deploy scripts | Done |
-| **2 — Identity & Authentication** | profiles, account status, platform admins, RLS, auth flows (register/verify/login/logout/reset/change/deactivate), pgTAP tests | **This phase** |
-| 3 — Organizations & tenancy | organizations, memberships, RBAC, org switcher, invitations | Next |
-| 4 — Property catalog | properties, room categories, units, amenities, publications | Next |
+| 2 — Identity & Authentication | profiles, account status, platform admins, RLS, auth flows, pgTAP tests | Done |
+| **3 — Organizations & tenancy** | organizations, members, property memberships, invitations, RBAC + permission taxonomy, audit, org-management UI, pgTAP tests | **This phase** |
+| 4 — Property catalog | property details, room categories, units, amenities, publications | Next |
 | 5 — Inventory & pricing | availability calendar, rate plans, booking holds | Next |
 | 6 — Search & discovery | public search function, published listings | Next |
 | 7 — Booking engine | bookings, holds expiry, status history, server-side price recalc | Next |
@@ -236,6 +244,17 @@ No Supabase credentials are missing — they are provided in `.env.local` (gitig
 - The last super_admin cannot be revoked (lockout guard).
 - Account deactivation also bans the user in Supabase Auth (admin API, service-role) so new sessions are blocked.
 - See [docs/identity-and-auth.md](docs/identity-and-auth.md) for the full identity model and the first-admin bootstrap procedure.
+
+**Phase 3 (organizations & multi-tenant authorization):**
+- Direct INSERT is denied on `organizations`, `organization_members`, `property_memberships`, and `organization_invitations` via RLS. All mutations go through SECURITY DEFINER functions (`create_organization`, `invite_user`, `accept_invitation`, `change_member_role`, `remove_member`, `add_property_member`, etc.) that use `auth.uid()` as the actor — client user IDs are never trusted.
+- Cross-organization access is blocked by RLS (membership-scoped policies). Guessed UUIDs return no rows.
+- A user cannot change their own org/property role (trigger + function checks). Cannot invite themselves. Cannot self-promote.
+- Only an owner may invite or grant the owner role. The last owner cannot be removed or downgraded (lockout guard).
+- Only the invitee (email match) may accept/reject an invitation. Only org owners/admins may revoke.
+- Property-specific staff (e.g. a receptionist at Property A1) have NO access to other properties — `has_property_permission` is explicit and checks both org-wide and property-specific roles.
+- An org-wide role does NOT silently grant property operations; permission checks are explicit via `has_org_permission` / `has_property_permission`.
+- Every membership/invitation change is recorded in `organization_membership_events` (audit log).
+- See [docs/roles-and-permissions.md](docs/roles-and-permissions.md) for the full permission taxonomy and role-to-permission mapping.
 
 ---
 
