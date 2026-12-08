@@ -50,6 +50,7 @@ export default async function PropertyDetailPage({
   } = await supabase.auth.getUser();
   if (!user) redirect("/sign-in");
 
+  // Membership check.
   const { data: myMembership } = await supabase
     .from("organization_members")
     .select("role")
@@ -69,6 +70,7 @@ export default async function PropertyDetailPage({
     myMembership.role === "administrator" ||
     myMembership.role === "property_manager";
 
+  // Amenities for this property + full catalog.
   const { data: propertyAmenities } = await supabase
     .from("property_amenities")
     .select("amenity_id")
@@ -113,6 +115,23 @@ export default async function PropertyDetailPage({
         </div>
       ) : null}
 
+      {/* Rooms & inventory link */}
+      <Link
+        href={`/dashboard/organizations/${orgId}/properties/${propertyId}/rooms`}
+        className="block"
+      >
+        <Card className="transition-colors hover:border-primary">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Rooms &amp; inventory</CardTitle>
+            <ArrowLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm">Room categories, physical units &amp; availability →</p>
+          </CardContent>
+        </Card>
+      </Link>
+
+      {/* Lifecycle actions */}
       {canManage ? (
         <Card>
           <CardHeader>
@@ -154,6 +173,7 @@ export default async function PropertyDetailPage({
         </Card>
       ) : null}
 
+      {/* Details form */}
       {canManage ? (
         <Card>
           <CardHeader>
@@ -244,6 +264,7 @@ export default async function PropertyDetailPage({
         </Card>
       )}
 
+      {/* Amenities */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Amenities</CardTitle>
