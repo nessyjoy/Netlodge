@@ -103,11 +103,21 @@ Deno.serve(async (req: Request) => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("email")
+    .select("email, account_status")
     .eq("id", user.id)
     .maybeSingle();
 
-  const customerEmail = profile?.email ?? user.email;
+  if (!profile || profile.account_status !== "active") {
+    return new Response(JSON.stringify({ error: "account_inactive" }), {
+      status: 403, headers: { "Content-Type": "application/json" },
+    });
+  }
+  const customerEmail = profile.email ?? user.email;
+  if (!customerEmail) {
+    return new Response(JSON.stringify({ error: "verified_email_required" }), {
+      status: 400, headers: { "Content-Type": "application/json" },
+    });
+  }
 
   const paystackResponse = await fetch(`${PAYSTACK_BASE_URL}/transaction/initialize`, {
     method: "POST",
