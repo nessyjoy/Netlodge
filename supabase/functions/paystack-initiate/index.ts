@@ -79,6 +79,12 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (booking.guest_user_id !== user.id) {
+    return new Response(JSON.stringify({ error: "forbidden_booking_owner_required" }), {
+      status: 403, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if (booking.status !== "awaiting_payment") {
     return new Response(JSON.stringify({ error: "booking_not_awaiting_payment", status: booking.status }), {
       status: 409,
@@ -97,11 +103,21 @@ Deno.serve(async (req: Request) => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("email")
+    .select("email, account_status")
     .eq("id", user.id)
     .maybeSingle();
 
-  const customerEmail = profile?.email ?? user.email;
+  if (!profile || profile.account_status !== "active") {
+    return new Response(JSON.stringify({ error: "account_inactive" }), {
+      status: 403, headers: { "Content-Type": "application/json" },
+    });
+  }
+  const customerEmail = profile.email ?? user.email;
+  if (!customerEmail) {
+    return new Response(JSON.stringify({ error: "verified_email_required" }), {
+      status: 400, headers: { "Content-Type": "application/json" },
+    });
+  }
 
   const paystackResponse = await fetch(`${PAYSTACK_BASE_URL}/transaction/initialize`, {
     method: "POST",
@@ -140,7 +156,7 @@ Deno.serve(async (req: Request) => {
 
   const adminClient = createClient(supabaseUrl, supabaseKey);
 
-  await adminClient
+  const { error: attemptError } = await adminClient
     .from("payment_attempts")
     .insert({
       booking_id: bookingId,
@@ -152,6 +168,12 @@ Deno.serve(async (req: Request) => {
       access_code: paystackData.data.access_code,
       paystack_response: paystackData,
     });
+
+  if (attemptError) {
+    return new Response(JSON.stringify({ error: "payment_attempt_persistence_failed" }), {
+      status: 500, headers: { "Content-Type": "application/json" },
+    });
+  }
 
   return new Response(JSON.stringify({
     authorization_url: paystackData.data.authorization_url,

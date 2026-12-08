@@ -142,7 +142,7 @@ Deno.serve(async (req: Request) => {
       return new Response("OK (unmatched)", { status: 200 });
     }
 
-    const { error: confirmError } = await adminClient.rpc("confirm_booking_if_paid", {
+    const { data: confirmation, error: confirmError } = await adminClient.rpc("confirm_booking_if_paid", {
       p_booking_id: attempt.booking_id,
       p_provider_reference: eventData.reference,
       p_amount: eventData.amount,
@@ -160,8 +160,14 @@ Deno.serve(async (req: Request) => {
       return new Response("OK (error)", { status: 200 });
     }
 
+    const confirmationRow = (confirmation ?? [])[0] ?? {};
+    const paymentSucceeded = ["verified_success", "duplicate", "late_payment_hold_expired"].includes(confirmationRow.outcome);
+    await adminClient.from("payment_attempts")
+      .update({ status: paymentSucceeded ? "success" : "failed", failure_reason: paymentSucceeded ? null : `verification outcome: ${confirmationRow.outcome ?? "unknown"}` })
+      .eq("provider_reference", eventData.reference);
+
     await adminClient.from("payment_webhook_events")
-      .update({ processed: true, processed_at: new Date().toISOString() })
+      .update({ processed: true, processed_at: new Date().toISOString(), processing_error: paymentSucceeded ? null : `verification outcome: ${confirmationRow.outcome ?? "unknown"}` })
       .eq("event_id", eventId);
 
   } else if (eventType === "charge.failed") {
