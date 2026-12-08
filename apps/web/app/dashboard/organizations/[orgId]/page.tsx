@@ -84,6 +84,12 @@ export default async function OrganizationDetailPage({
   const canManageStaff =
     myMembership.role === "owner" || myMembership.role === "administrator";
 
+  // Property count for this org.
+  const { count: propertyCount } = await supabase
+    .from("properties")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId);
+
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
@@ -113,6 +119,23 @@ export default async function OrganizationDetailPage({
           Invitation sent.
         </div>
       ) : null}
+
+      {/* Properties link */}
+      <Link
+        href={`/dashboard/organizations/${orgId}/properties`}
+        className="block"
+      >
+        <Card className="transition-colors hover:border-primary">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Properties</CardTitle>
+            <ArrowLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{propertyCount ?? 0}</div>
+            <p className="text-xs text-muted-foreground">View and manage properties →</p>
+          </CardContent>
+        </Card>
+      </Link>
 
       {/* Members */}
       <Card>
