@@ -59,6 +59,18 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const { data: booking, error: bookingError } = await userClient
+    .from("bookings")
+    .select("id, guest_user_id")
+    .eq("id", bookingId)
+    .maybeSingle();
+
+  if (bookingError || !booking || booking.guest_user_id !== user.id) {
+    return new Response(JSON.stringify({ error: "booking_not_found_or_forbidden" }), {
+      status: 404, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   const verifyResponse = await fetch(
     `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
     { headers: { "Authorization": `Bearer ${paystackSecret}` } }
