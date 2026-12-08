@@ -113,6 +113,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, auth
 AS $$
 BEGIN
+  -- This is an Auth-originated trusted synchronization, not a client profile edit.
+  PERFORM set_config('netlodge.bypass_guard', 'true', true);
   UPDATE public.profiles
   SET email = NEW.email,
       updated_at = now()
@@ -198,7 +200,7 @@ BEGIN
     RAISE EXCEPTION 'user not found';
   END IF;
   IF p_user_id = auth.uid() THEN RAISE EXCEPTION 'cannot assign yourself to a property'; END IF;
-  IF p_role NOT IN ('receptionist','reservation_staff','finance_staff',
+  IF p_role NOT IN ('property_manager','receptionist','reservation_staff','finance_staff',
                     'housekeeping_staff','maintenance_staff') THEN
     RAISE EXCEPTION 'role is not assignable as property staff';
   END IF;
@@ -229,7 +231,7 @@ BEGIN
     RAISE EXCEPTION 'forbidden: manage_properties permission required';
   END IF;
   IF v_target = auth.uid() THEN RAISE EXCEPTION 'cannot change your own property role'; END IF;
-  IF p_new_role NOT IN ('receptionist','reservation_staff','finance_staff',
+  IF p_new_role NOT IN ('property_manager','receptionist','reservation_staff','finance_staff',
                         'housekeeping_staff','maintenance_staff') THEN
     RAISE EXCEPTION 'role is not assignable as property staff';
   END IF;
@@ -252,6 +254,311 @@ ALTER TABLE public.organization_invitations
 ALTER COLUMN expires_at SET DEFAULT (now() + interval '7 days');
 ALTER TABLE public.organization_invitations
 ALTER COLUMN expires_at SET NOT NULL;
+
+-- Add an explicit expired state so expired pending rows do not block re-invites.
+ALTER TABLE public.organization_invitations
+DROP CONSTRAINT IF EXISTS organization_invitations_status_check;
+ALTER TABLE public.organization_invitations
+ADD CONSTRAINT organization_invitations_status_check
+CHECK (status IN ('pending','accepted','rejected','revoked','expired'));
+
+CREATE OR REPLACE FUNCTION public.invite_user(
+  p_org_id uuid, p_email text, p_role public.organization_role
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $
+DECLARE v_id uuid; v_email citext;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  IF NOT public.has_org_permission(p_org_id, 'manage_staff') THEN
+    RAISE EXCEPTION 'forbidden: manage_staff permission required';
+  END IF;
+  v_email := lower(trim(p_email));
+  IF v_email IS NULL OR v_email = '' OR v_email !~ '^.+@.+\\..+
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE
+  v_row public.organization_invitations%ROWTYPE;
+  v_email text;
+  v_confirmed_at timestamptz;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT email, email_confirmed_at INTO v_email, v_confirmed_at
+  FROM auth.users WHERE id = auth.uid();
+  IF v_email IS NULL OR v_confirmed_at IS NULL THEN
+    RAISE EXCEPTION 'a verified email address is required to accept an invitation';
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.organization_invitations
+  WHERE id = p_invitation_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'invitation not found'; END IF;
+  IF v_row.invited_email <> v_email THEN RAISE EXCEPTION 'forbidden: invitation email does not match'; END IF;
+  IF v_row.status <> 'pending' THEN RAISE EXCEPTION 'invitation is no longer pending'; END IF;
+  IF v_row.expires_at <= now() THEN RAISE EXCEPTION 'invitation has expired'; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.organization_members
+    WHERE organization_id = v_row.organization_id AND user_id = auth.uid()
+  ) THEN
+    RAISE EXCEPTION 'you are already a member of this organization; ask an administrator to change your role';
+  END IF;
+
+  INSERT INTO public.organization_members (organization_id, user_id, role)
+  VALUES (v_row.organization_id, auth.uid(), v_row.role);
+
+  UPDATE public.organization_invitations
+  SET status = 'accepted', accepted_by = auth.uid(), resolved_at = now()
+  WHERE id = p_invitation_id AND status = 'pending';
+
+  INSERT INTO public.organization_membership_events
+    (organization_id, actor_id, target_user_id, event_type, new_role, metadata)
+  VALUES (v_row.organization_id, auth.uid(), auth.uid(), 'invitation_accepted',
+          v_row.role, jsonb_build_object('invitation_id', p_invitation_id));
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.accept_invitation(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.accept_invitation(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.reject_invitation(p_invitation_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_row public.organization_invitations%ROWTYPE; v_email text;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT email INTO v_email FROM auth.users WHERE id = auth.uid();
+  SELECT * INTO v_row FROM public.organization_invitations
+  WHERE id = p_invitation_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'invitation not found'; END IF;
+  IF v_row.invited_email <> v_email THEN RAISE EXCEPTION 'forbidden: invitation email does not match'; END IF;
+  IF v_row.status <> 'pending' THEN RAISE EXCEPTION 'invitation is no longer pending'; END IF;
+  UPDATE public.organization_invitations
+  SET status = 'rejected', resolved_at = now()
+  WHERE id = p_invitation_id AND status = 'pending';
+  INSERT INTO public.organization_membership_events
+    (organization_id, actor_id, target_user_id, event_type, metadata)
+  VALUES (v_row.organization_id, auth.uid(), auth.uid(), 'invitation_rejected',
+          jsonb_build_object('invitation_id', p_invitation_id));
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.reject_invitation(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reject_invitation(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.revoke_invitation(p_invitation_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_row public.organization_invitations%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT * INTO v_row FROM public.organization_invitations
+  WHERE id = p_invitation_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'invitation not found'; END IF;
+  IF NOT public.has_org_permission(v_row.organization_id, 'manage_staff') THEN
+    RAISE EXCEPTION 'forbidden: manage_staff permission required';
+  END IF;
+  IF v_row.status <> 'pending' THEN RAISE EXCEPTION 'invitation is no longer pending'; END IF;
+  UPDATE public.organization_invitations
+  SET status = 'revoked', resolved_at = now()
+  WHERE id = p_invitation_id AND status = 'pending';
+  INSERT INTO public.organization_membership_events
+    (organization_id, actor_id, event_type, metadata)
+  VALUES (v_row.organization_id, auth.uid(), 'invitation_revoked',
+          jsonb_build_object('invitation_id', p_invitation_id, 'invited_email', v_row.invited_email));
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.revoke_invitation(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.revoke_invitation(uuid) TO authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 6. Property lifecycle transitions lock the row and use property-scoped RBAC.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.submit_property_for_review(p_property_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_status text;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT status INTO v_status FROM public.properties WHERE id = p_property_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
+  IF NOT public.has_property_permission(p_property_id, 'manage_property_settings') THEN
+    RAISE EXCEPTION 'forbidden: manage_property_settings permission required';
+  END IF;
+  IF v_status NOT IN ('draft','pending_review') THEN
+    RAISE EXCEPTION 'only draft or pending-review properties can be submitted';
+  END IF;
+  PERFORM set_config('netlodge.bypass_guard', 'true', true);
+  UPDATE public.properties SET status = 'pending_review' WHERE id = p_property_id;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.submit_property_for_review(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.submit_property_for_review(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.archive_property(p_property_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_status text;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT status INTO v_status FROM public.properties WHERE id = p_property_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
+  IF NOT public.has_property_permission(p_property_id, 'manage_property_settings') THEN
+    RAISE EXCEPTION 'forbidden: manage_property_settings permission required';
+  END IF;
+  IF v_status = 'archived' THEN RAISE EXCEPTION 'property is already archived'; END IF;
+  PERFORM set_config('netlodge.bypass_guard', 'true', true);
+  UPDATE public.properties SET status = 'archived' WHERE id = p_property_id;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.archive_property(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.archive_property(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.revive_property(p_property_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_status text;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'unauthenticated'; END IF;
+  SELECT status INTO v_status FROM public.properties WHERE id = p_property_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
+  IF NOT public.has_property_permission(p_property_id, 'manage_property_settings') THEN
+    RAISE EXCEPTION 'forbidden: manage_property_settings permission required';
+  END IF;
+  IF v_status <> 'archived' THEN RAISE EXCEPTION 'only archived properties can be revived'; END IF;
+  PERFORM set_config('netlodge.bypass_guard', 'true', true);
+  UPDATE public.properties SET status = 'draft' WHERE id = p_property_id;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.revive_property(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.revive_property(uuid) TO authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 7. Storage permissions are property-scoped; public image metadata is only
+-- exposed for published listings. Verification documents remain private.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.can_manage_property_storage_path(p_path text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, public, auth
+AS $$
+DECLARE v_parts text[]; v_property_id uuid;
+BEGIN
+  IF auth.uid() IS NULL OR p_path IS NULL THEN RETURN FALSE; END IF;
+  v_parts := string_to_array(p_path, '/');
+  IF cardinality(v_parts) <> 3 OR v_parts[1] <> 'properties'
+     OR v_parts[2] = '' OR v_parts[3] = '' THEN
+    RETURN FALSE;
+  END IF;
+  BEGIN v_property_id := v_parts[2]::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN RETURN FALSE;
+  END;
+  RETURN public.has_property_permission(v_property_id, 'manage_property_settings');
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.can_manage_property_storage_path(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_manage_property_storage_path(text) TO authenticated;
+
+DROP POLICY IF EXISTS property_images_manage ON public.property_images;
+CREATE POLICY property_images_manage ON public.property_images
+FOR ALL TO authenticated
+USING (public.has_property_permission(property_id, 'manage_property_settings'))
+WITH CHECK (public.has_property_permission(property_id, 'manage_property_settings'));
+
+DROP POLICY IF EXISTS property_images_public_published_read ON public.property_images;
+CREATE POLICY property_images_public_published_read ON public.property_images
+FOR SELECT TO anon, authenticated
+USING (
+  EXISTS (SELECT 1 FROM public.properties p
+          WHERE p.id = property_images.property_id AND p.status = 'published')
+);
+
+DROP POLICY IF EXISTS property_amenities_manage ON public.property_amenities;
+CREATE POLICY property_amenities_manage ON public.property_amenities
+FOR ALL TO authenticated
+USING (public.has_property_permission(property_id, 'manage_property_settings'))
+WITH CHECK (public.has_property_permission(property_id, 'manage_property_settings'));
+
+DROP POLICY IF EXISTS property_policies_manage ON public.property_policies;
+CREATE POLICY property_policies_manage ON public.property_policies
+FOR ALL TO authenticated
+USING (public.has_property_permission(property_id, 'manage_property_settings'))
+WITH CHECK (public.has_property_permission(property_id, 'manage_property_settings'));
+
+DROP POLICY IF EXISTS property_contacts_manage ON public.property_contacts;
+CREATE POLICY property_contacts_manage ON public.property_contacts
+FOR ALL TO authenticated
+USING (public.has_property_permission(property_id, 'manage_property_settings'))
+WITH CHECK (public.has_property_permission(property_id, 'manage_property_settings'));
+
+-- Make geographic constraints safe to apply when recovering a partial run.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'properties_lat_range'
+                 AND conrelid = 'public.properties'::regclass) THEN
+    ALTER TABLE public.properties ADD CONSTRAINT properties_lat_range
+      CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'properties_lng_range'
+                 AND conrelid = 'public.properties'::regclass) THEN
+    ALTER TABLE public.properties ADD CONSTRAINT properties_lng_range
+      CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180);
+  END IF;
+END $$;
+
+SELECT '0011 corrective security, integrity, and authorization fixes installed' AS migration;
+ THEN
+    RAISE EXCEPTION 'invalid_email';
+  END IF;
+  IF v_email = public.current_user_email() THEN RAISE EXCEPTION 'You cannot invite yourself.'; END IF;
+  IF p_role = 'owner' AND NOT public.current_user_is_org_owner(p_org_id) THEN
+    RAISE EXCEPTION 'forbidden: only an owner may invite a new owner';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_org_id::text || ':' || lower(v_email::text), 0));
+  UPDATE public.organization_invitations
+  SET status = 'expired', resolved_at = now()
+  WHERE organization_id = p_org_id
+    AND invited_email = v_email
+    AND status = 'pending'
+    AND expires_at <= now();
+
+  INSERT INTO public.organization_invitations
+    (organization_id, invited_email, role, invited_by)
+  VALUES (p_org_id, v_email, p_role, auth.uid())
+  RETURNING id INTO v_id;
+
+  INSERT INTO public.organization_membership_events
+    (organization_id, actor_id, event_type, new_role, metadata)
+  VALUES (p_org_id, auth.uid(), 'invitation_created', p_role,
+          jsonb_build_object('invitation_id', v_id, 'invited_email', v_email));
+  RETURN v_id;
+END;
+$;
+REVOKE EXECUTE ON FUNCTION public.invite_user(uuid, text, public.organization_role) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.invite_user(uuid, text, public.organization_role) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.accept_invitation(p_invitation_id uuid)
 RETURNS void
