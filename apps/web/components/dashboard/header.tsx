@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { signOutAction } from "@/app/sign-out/actions";
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 
 /**
- * Dashboard header. Foundation-phase version: brand + email + sign out only.
- * The organization switcher is added in the Identity & Tenancy phase once the
- * `organization_memberships` table exists.
+ * Dashboard header: brand + email + settings + sign out.
+ * The organization switcher is added in the Organizations phase.
  */
 export function DashboardHeader({ userEmail }: { userEmail?: string }) {
   return (
@@ -25,6 +24,12 @@ export function DashboardHeader({ userEmail }: { userEmail?: string }) {
               {userEmail}
             </span>
           ) : null}
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/dashboard/settings/profile">
+              <Settings className="h-4 w-4" />
+              <span className="hidden sm:inline">Settings</span>
+            </Link>
+          </Button>
           <form action={signOutAction}>
             <Button variant="ghost" size="sm" type="submit">
               <LogOut className="h-4 w-4" />
