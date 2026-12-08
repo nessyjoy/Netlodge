@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS public.units (
 
 CREATE UNIQUE INDEX IF NOT EXISTS units_id_property_key
   ON public.units (id, property_id);
+CREATE UNIQUE INDEX IF NOT EXISTS units_id_room_type_key
+  ON public.units (id, room_type_id);
 CREATE UNIQUE INDEX IF NOT EXISTS units_property_number_key
   ON public.units (property_id, unit_number);
 CREATE INDEX IF NOT EXISTS units_room_type_idx
@@ -142,6 +144,9 @@ CREATE TABLE IF NOT EXISTS public.maintenance_blocks (
   CONSTRAINT maintenance_blocks_room_type_same_property_fk
     FOREIGN KEY (room_type_id, property_id)
     REFERENCES public.room_types (id, property_id) ON DELETE CASCADE,
+  CONSTRAINT maintenance_blocks_unit_room_type_fk
+    FOREIGN KEY (unit_id, room_type_id)
+    REFERENCES public.units (id, room_type_id) ON DELETE CASCADE,
   -- No two overlapping maintenance blocks on the same unit.
   CONSTRAINT maintenance_blocks_no_overlap
     EXCLUDE USING gist (unit_id WITH =, daterange(start_date, end_date, '[]') WITH &&)
