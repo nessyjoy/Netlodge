@@ -2,7 +2,7 @@
 
 An accommodation marketplace and property-management SaaS for the Nigerian market. Guests discover and book hotels, lodges, guest houses, resorts, hostels, and apartments; accommodation operators manage properties, room inventory, reservations, payments, and operations in one secure, multi-tenant platform.
 
-**Current phase: Phase 3 — Organizations & Multi-Tenant Authorization complete.** Phase 1 established the architecture, Supabase integration, environment, migration directory, tests scaffold, deployment scripts, and docs. Phase 2 added profiles, account status, platform administrators, and the full authentication flow. Phase 3 adds organizations, organization members, property-specific memberships, organization invitations, a granular permission taxonomy, server-enforced RBAC with RLS, a membership audit log, and an organization-management interface (create, invite, accept/reject, change roles, remove members, org switcher). Properties are stubbed here and extended in Phase 4.
+**Current phase: Phase 6 — Pricing & Availability Engine complete.** Phases 1–5 established the architecture, identity, multi-tenant organizations, property management, and the accommodation/inventory model. Phase 6 adds the pricing engine — rate plans (standard/refundable/non-refundable/breakfast/room-only/custom), nightly/seasonal/weekend rates with precedence, occupancy & child charges, minimum-stay and closed-to-arrival/departure restrictions, code-based discounts, basis-points taxes, and two server-authoritative functions: `calculate_price()` (the single source of truth for pricing — the client never determines the final price) and `search_availability()` (marketplace availability + price for published properties). All money is integer kobo; all tax math is integer basis-points — never floating point.
 
 ---
 
@@ -43,10 +43,11 @@ Netlodge/
 │       │       ├── page.tsx       # Dashboard home (org list, invites, create)
 │       │       ├── actions.ts     # create org, accept/reject invitation
 │       │       ├── organizations/[orgId]/  # Org detail (members, invite)
+│       │       │   └── properties/{new,[propertyId]}/rooms  # Property + rooms mgmt
 │       │       └── settings/{profile,password,deactivate}
 │       ├── components/
 │       │   ├── ui/                # Reusable primitives (Button, Input, Card, Label, Badge)
-│       │   └── dashboard/         # Header, SettingsNav, OrganizationSwitcher
+│       │   └── dashboard/         # Header, SettingsNav
 │       ├── lib/
 │       │   ├── supabase/          # client.ts, server.ts, middleware.ts, admin.ts
 │       │   └── utils.ts           # cn(), formatMoney(), slugify()
@@ -72,12 +73,22 @@ Netlodge/
 │   │   ├── 20261208000003_platform_admins.sql
 │   │   ├── 20261208000004_organizations_members_rbac.sql
 │   │   ├── 20261208000005_properties_property_memberships.sql
-│   │   └── 20261208000006_organization_invitations.sql
+│   │   ├── 20261208000006_organization_invitations.sql
+│   │   ├── 20261208000007_guard_bypass_mechanism.sql
+│   │   ├── 20261208000008_property_details_amenities_policies.sql
+│   │   ├── 20261208000009_property_images_storage.sql
+│   │   ├── 20261208000010_room_types_units_maintenance.sql
+│   │   ├── 20261208000011_inventory_days_functions.sql
+│   │   ├── 20261208000012_rate_plans_pricing.sql
+│   │   └── 20261208000013_pricing_availability_functions.sql
 │   ├── functions/                 # Edge Functions (added in later phases)
 │   └── tests/                     # pgTAP database tests
 │       ├── 0001_extensions_enums.test.sql
 │       ├── 0002_profiles_platform_admins.test.sql
-│       └── 0003_organizations_multi_tenant.test.sql
+│       ├── 0003_organizations_multi_tenant.test.sql
+│       ├── 0004_property_management.test.sql
+│       ├── 0005_inventory_model.test.sql
+│       └── 0006_pricing_availability.test.sql
 ├── scripts/
 │   ├── dev.sh                     # Start web dev server
 │   ├── supabase-start.sh          # Start local Supabase stack
@@ -88,7 +99,10 @@ Netlodge/
 │   ├── deployment.md
 │   ├── environment-variables.md
 │   ├── identity-and-auth.md       # Phase 2 identity model + bootstrap
-│   └── roles-and-permissions.md   # Phase 3 RBAC + permission taxonomy
+│   ├── roles-and-permissions.md   # Phase 3 RBAC + permission taxonomy
+│   ├── property-management.md     # Phase 4 properties + storage + lifecycle
+│   ├── inventory-model.md         # Phase 5 rooms, units, inventory, concurrency
+│   └── pricing-and-availability.md # Phase 6 rate plans, pricing, availability
 ├── .env.example                   # Placeholders only — copy to apps/web/.env.local
 ├── .gitignore
 └── README.md
@@ -187,7 +201,10 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 - Phase 1 ships `0001_extensions_enums_helpers.sql` — extensions, enum types, and helper functions.
 - Phase 2 ships `0002_profiles_auth.sql` (profiles, account status, RLS, signup trigger, phone-verification columns) and `0003_platform_admins.sql` (platform admins, admin helpers, grant/revoke/bootstrap functions, admin profile-access policy).
 - Phase 3 ships `0004_organizations_members_rbac.sql` (organizations, members, RBAC helpers, permission taxonomy, create_organization, change/remove member, audit events), `0005_properties_property_memberships.sql` (properties stub, property memberships, property-scoped RBAC, has_property_permission), and `0006_organization_invitations.sql` (invitations, invite/accept/reject/revoke).
-- Business tables for the marketplace (property details, inventory, bookings, payments, ledger) arrive in subsequent phases.
+- Phase 4 ships `0007_guard_bypass_mechanism.sql` (transaction-local bypass flag for protected-field triggers; fixes deactivate_own_account), `0008_property_details_amenities_policies.sql` (extends properties with full details, amenities catalog, property_amenities, property_policies, property_contacts, status guard, submit/archive/revive functions), and `0009_property_images_storage.sql` (property_images, public + private storage buckets, path-based storage RLS).
+- Phase 5 ships `0010_room_types_units_maintenance.sql` (room_types categories, physical units, maintenance_blocks with EXCLUDE no-overlap) and `0011_inventory_days_functions.sql` (per-day inventory with total/held/booked/blocked/available, non-negative CHECK, row-locked hold/release/confirm/block/maintenance functions, capacity auto-sync).
+- Phase 6 ships `0012_rate_plans_pricing.sql` (rate_plans, nightly_rates, seasonal_rates, rate_plan_restrictions, discounts, taxes — all integer minor units + basis-point tax rates) and `0013_pricing_availability_functions.sql` (calculate_price + search_availability — server-authoritative pricing, the single source of truth).
+- Business tables for the marketplace (bookings, payments, ledger) arrive in subsequent phases.
 
 ---
 
@@ -197,10 +214,10 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 |---|---|---|
 | 1 — Foundation | Architecture, Supabase integration, env, migration dir, tests scaffold, docs, deploy scripts | Done |
 | 2 — Identity & Authentication | profiles, account status, platform admins, RLS, auth flows, pgTAP tests | Done |
-| **3 — Organizations & tenancy** | organizations, members, property memberships, invitations, RBAC + permission taxonomy, audit, org-management UI, pgTAP tests | **This phase** |
-| 4 — Property catalog | property details, room categories, units, amenities, publications | Next |
-| 5 — Inventory & pricing | availability calendar, rate plans, booking holds | Next |
-| 6 — Search & discovery | public search function, published listings | Next |
+| 3 — Organizations & tenancy | organizations, members, property memberships, invitations, RBAC + permission taxonomy, audit, org-management UI, pgTAP tests | Done |
+| 4 — Property management | property details, amenities, policies, contacts, images, storage buckets + RLS, publication lifecycle, status guard, guard-bypass fix, property-mgmt UI, pgTAP tests | Done |
+| 5 — Accommodation & inventory | room types vs physical units, per-day inventory (total/held/booked/blocked/available), non-negative CHECK, row-locked hold/release/confirm/block functions, maintenance blocks, capacity auto-sync, rooms UI, pgTAP tests | Done |
+| **6 — Pricing & availability** | rate plans, nightly/seasonal/weekend rates, occupancy & child charges, restrictions, discounts, basis-point taxes, calculate_price + search_availability (server-authoritative), pgTAP tests | **This phase** |
 | 7 — Booking engine | bookings, holds expiry, status history, server-side price recalc | Next |
 | 8 — Paystack payments | initiate/verify/webhook edge functions, payments, idempotency | Next |
 | 9 — Refunds & cancellations | refunds, cancellation policies | Next |
@@ -255,6 +272,35 @@ No Supabase credentials are missing — they are provided in `.env.local` (gitig
 - An org-wide role does NOT silently grant property operations; permission checks are explicit via `has_org_permission` / `has_property_permission`.
 - Every membership/invitation change is recorded in `organization_membership_events` (audit log).
 - See [docs/roles-and-permissions.md](docs/roles-and-permissions.md) for the full permission taxonomy and role-to-permission mapping.
+
+**Phase 4 (property management):**
+- Every property belongs to an organization (FK enforced); `organization_id` and `slug` cannot be changed after creation (guard trigger).
+- Publication `status` cannot be changed via direct client UPDATE — only via `submit_property_for_review()` / `archive_property()` / `revive_property()` (SECURITY DEFINER, `manage_property_settings` required). Publishing/suspending is a platform-admin action (Phase 14).
+- Property child tables (amenities, policies, contacts, images) share the property's visibility (org member OR property member for SELECT; `manage_property_settings` for writes).
+- Property-specific staff see only their assigned property — cross-property and cross-org access is blocked by RLS.
+- Two storage buckets: `property-images` (public read, writes gated by path-based ownership check) and `property-documents` (private — no public read, only signed URLs). The `can_manage_property_storage_path()` helper extracts the property_id from the path and checks `manage_property_settings`, so uploads to a property you don't manage are rejected even if you know the path.
+- Migration 0007 fixes the Phase 2 `deactivate_own_account()` guard interaction via a transaction-local `netlodge.bypass_guard` flag that only trusted SECURITY DEFINER functions can set; clients cannot set it.
+- See [docs/property-management.md](docs/property-management.md) for the full lifecycle, storage, and permission model.
+
+**Phase 5 (accommodation & inventory):**
+- Room types (categories) and physical units are distinct tables — never conflated. A hotel has many units per category; a whole-apartment rental has one exclusive unit (`is_exclusive_unit`).
+- `inventory_days` enforces **Available = Total − Held − Booked − Blocked ≥ 0** via a database CHECK constraint. No application bug or race can produce negative availability.
+- Hold/confirm/release/block functions use `SELECT ... FOR UPDATE` row locking on inventory_days rows, so concurrent reservations serialize correctly — the second transaction waits on the lock, then sees updated counters and fails if insufficient.
+- `hold_inventory` auto-creates missing inventory rows and processes dates in ascending order to avoid deadlocks.
+- Maintenance blocks use an EXCLUDE constraint (`btree_gist`) to prevent overlapping blocks on the same unit; creating/removing a block syncs `blocked` inventory.
+- A trigger on `units` auto-syncs `inventory_days.total` to the active unit count when units are added/activated/deactivated.
+- Only authorized staff manage inventory: room_types/units require `manage_property_settings`; maintenance blocks require `manage_maintenance` or `manage_property_settings`.
+- See [docs/inventory-model.md](docs/inventory-model.md) for the full model and concurrency guarantees.
+
+**Phase 6 (pricing & availability):**
+- The client **never** determines the final booking price. `calculate_price()` is the single source of truth; `search_availability()` wraps it. Both are SECURITY DEFINER (bypass RLS) so guests can browse published properties without org membership.
+- All money is **integer minor units** (kobo for NGN). Tax rates are **basis points** (750 = 7.5%). All money math is integer — `tax = (subtotal * rate_bps) / 10000`, `discount = (accom * value_bps) / 10000`. No floating point anywhere in financial calculations.
+- Currency is stored explicitly on every rate plan, nightly rate, seasonal rate, and returned in the price result.
+- Rate precedence is enforced server-side: nightly_rates > seasonal_rates > weekend_rate > base_rate. Occupancy/child charges, min/max stay, closed-to-arrival/departure, discounts, and taxes are all computed server-side.
+- `search_availability` only returns **published** properties and only room_types with available inventory (≥1 unit) for every night of the stay. Missing inventory rows are treated as fully available.
+- `calculate_price` is `STABLE` and deterministic — the same request always produces the same total, so the price the guest sees and the price the booking engine charges cannot diverge.
+- Restriction violations are returned in an `errors` array (non-empty means the booking must not proceed); totals are still computed for display.
+- See [docs/pricing-and-availability.md](docs/pricing-and-availability.md) for the full pricing model, precedence, and function signatures.
 
 ---
 
