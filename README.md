@@ -2,7 +2,7 @@
 
 An accommodation marketplace and property-management SaaS for the Nigerian market. Guests discover and book hotels, lodges, guest houses, resorts, hostels, and apartments; accommodation operators manage properties, room inventory, reservations, payments, and operations in one secure, multi-tenant platform.
 
-**Current phase: Phase 1 — Project Foundation.** This phase establishes the architecture, Supabase integration, environment configuration, local development tooling, migration directory, tests scaffold, deployment scripts, and documentation. No business tables are created yet.
+**Current phase: Phase 2 — Identity & Authentication complete.** Phase 1 established the architecture, Supabase integration, environment, migration directory, tests scaffold, deployment scripts, and docs. Phase 2 adds the profiles table, account status, platform administrators, secure RLS, the full authentication flow (registration, email verification, login, logout, password reset, password change, profile updates, account deactivation), and pgTAP RLS tests. Organizations are NOT implemented yet — that is the next phase.
 
 ---
 
@@ -33,16 +33,20 @@ Netlodge/
 │   └── web/                       # Next.js application
 │       ├── app/                   # App Router routes
 │       │   ├── page.tsx           # Marketing landing page
-│       │   ├── sign-in/           # Sign-in page + server action
-│       │   ├── sign-up/           # Sign-up page + server action
+│       │   ├── sign-in/           # Sign-in (shows errors/verif notices)
+│       │   ├── sign-up/           # Sign-up (email verification)
 │       │   ├── sign-out/          # Sign-out server action
-│       │   ├── auth/callback/     # Supabase auth callback route
-│       │   └── dashboard/         # Authenticated dashboard
+│       │   ├── forgot-password/   # Request password reset email
+│       │   ├── auth/callback/     # Supabase auth callback (verif + reset)
+│       │   ├── account-deactivated/  # Post-deactivation page
+│       │   └── dashboard/
+│       │       ├── page.tsx       # Dashboard home
+│       │       └── settings/{profile,password,deactivate}  # Account settings
 │       ├── components/
-│       │   ├── ui/                # Reusable primitives (Button, Input, Card, Label)
-│       │   └── dashboard/         # Dashboard feature components (Header)
+│       │   ├── ui/                # Reusable primitives (Button, Input, Card, Label, Badge)
+│       │   └── dashboard/         # Header, SettingsNav
 │       ├── lib/
-│       │   ├── supabase/          # client.ts, server.ts, middleware.ts
+│       │   ├── supabase/          # client.ts, server.ts, middleware.ts, admin.ts
 │       │   └── utils.ts           # cn(), formatMoney(), slugify()
 │       ├── __tests__/             # Vitest application tests
 │       ├── middleware.ts          # Session refresh
@@ -61,10 +65,13 @@ Netlodge/
 ├── supabase/
 │   ├── config.toml                # Supabase CLI config (no secrets)
 │   ├── migrations/                # Versioned SQL migrations
-│   │   └── 20261208000001_extensions_enums_helpers.sql
+│   │   ├── 20261208000001_extensions_enums_helpers.sql
+│   │   ├── 20261208000002_profiles_auth.sql
+│   │   └── 20261208000003_platform_admins.sql
 │   ├── functions/                 # Edge Functions (added in later phases)
 │   └── tests/                     # pgTAP database tests
-│       └── 0001_extensions_enums.test.sql
+│       ├── 0001_extensions_enums.test.sql
+│       └── 0002_profiles_platform_admins.test.sql
 ├── scripts/
 │   ├── dev.sh                     # Start web dev server
 │   ├── supabase-start.sh          # Start local Supabase stack
@@ -73,7 +80,8 @@ Netlodge/
 │   ├── architecture.md
 │   ├── development-setup.md
 │   ├── deployment.md
-│   └── environment-variables.md
+│   ├── environment-variables.md
+│   └── identity-and-auth.md       # Phase 2 identity model + bootstrap
 ├── .env.example                   # Placeholders only — copy to apps/web/.env.local
 ├── .gitignore
 └── README.md
@@ -169,8 +177,9 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 - Migrations are chronologically versioned (`YYYYMMDDHHMMSS_name.sql`) and applied in order.
 - **Never modify an already-applied migration.** Create a new migration to change existing schema.
 - Every migration documents: purpose, dependencies, assumptions, rollback guidance.
-- Phase 1 ships only `0001_extensions_enums_helpers.sql` — extensions, enum types, and helper functions. **No business tables are created in this phase.**
-- Business tables (profiles, organizations, properties, bookings, payments, ledger) arrive in subsequent phases.
+- Phase 1 ships `0001_extensions_enums_helpers.sql` — extensions, enum types, and helper functions.
+- Phase 2 ships `0002_profiles_auth.sql` (profiles, account status, RLS, signup trigger, phone-verification columns) and `0003_platform_admins.sql` (platform admins, admin helpers, grant/revoke/bootstrap functions, admin profile-access policy).
+- Business tables for the marketplace (organizations, properties, bookings, payments, ledger) arrive in subsequent phases.
 
 ---
 
@@ -178,21 +187,22 @@ Full details in [docs/environment-variables.md](docs/environment-variables.md).
 
 | Phase | Scope | Status |
 |---|---|---|
-| **1 — Foundation** | Architecture, Supabase integration, env, migration dir, tests scaffold, docs, deploy scripts | **This phase** |
-| 2 — Identity & tenancy | profiles, organizations, memberships, RBAC, auth UI, org switcher | Next |
-| 3 — Property catalog | properties, room categories, units, amenities, publications | Next |
-| 4 — Inventory & pricing | availability calendar, rate plans, booking holds | Next |
-| 5 — Search & discovery | public search function, published listings | Next |
-| 6 — Booking engine | bookings, holds expiry, status history, server-side price recalc | Next |
-| 7 — Paystack payments | initiate/verify/webhook edge functions, payments, idempotency | Next |
-| 8 — Refunds & cancellations | refunds, cancellation policies | Next |
-| 9 — Ledger & commissions | double-entry ledger, commissions, operator balances | Next |
-| 10 — Payouts | payout requests + processing | Next |
-| 11 — Operations | check-in/out, housekeeping, maintenance | Next |
-| 12 — Reviews & notifications | reviews, ratings, notifications | Next |
-| 13 — Platform admin & audit | platform_admins, audit_logs, admin console | Next |
-| 14 — Storage & private docs | storage buckets, signed URL policies | Next |
-| 15 — Hardening, e2e, deploy | Playwright e2e, CI, Vercel deploy config | Next |
+| 1 — Foundation | Architecture, Supabase integration, env, migration dir, tests scaffold, docs, deploy scripts | Done |
+| **2 — Identity & Authentication** | profiles, account status, platform admins, RLS, auth flows (register/verify/login/logout/reset/change/deactivate), pgTAP tests | **This phase** |
+| 3 — Organizations & tenancy | organizations, memberships, RBAC, org switcher, invitations | Next |
+| 4 — Property catalog | properties, room categories, units, amenities, publications | Next |
+| 5 — Inventory & pricing | availability calendar, rate plans, booking holds | Next |
+| 6 — Search & discovery | public search function, published listings | Next |
+| 7 — Booking engine | bookings, holds expiry, status history, server-side price recalc | Next |
+| 8 — Paystack payments | initiate/verify/webhook edge functions, payments, idempotency | Next |
+| 9 — Refunds & cancellations | refunds, cancellation policies | Next |
+| 10 — Ledger & commissions | double-entry ledger, commissions, operator balances | Next |
+| 11 — Payouts | payout requests + processing | Next |
+| 12 — Operations | check-in/out, housekeeping, maintenance | Next |
+| 13 — Reviews & notifications | reviews, ratings, notifications | Next |
+| 14 — Platform admin console | admin console, audit_logs | Next |
+| 15 — Storage & private docs | storage buckets, signed URL policies | Next |
+| 16 — Hardening, e2e, deploy | Playwright e2e, CI, Vercel deploy config | Next |
 
 ---
 
@@ -208,13 +218,24 @@ No Supabase credentials are missing — they are provided in `.env.local` (gitig
 
 ---
 
-## Security notes (Phase 1)
+## Security notes
 
+**Phase 1 (still applies):**
 - `.env.local` is gitignored; `.env.example` carries only placeholders.
 - The browser only ever receives `NEXT_PUBLIC_*` values. Service-role keys never reach client code.
 - `supabase/config.toml` contains no secrets (the project reference id is safe to commit).
 - Edge Functions will use Supabase Vault for secrets in production, never source.
-- No business tables exist yet, so no RLS policies are defined in this phase.
+
+**Phase 2 (identity & authentication):**
+- `auth.users` is the authoritative authentication identity; `profiles` is the application profile, created automatically by a SECURITY DEFINER trigger — never by the client.
+- RLS on `profiles`: a user can SELECT/UPDATE only their own row; platform admins can SELECT any profile.
+- A trigger (`guard_profile_update`) blocks changes to protected columns (`id`, `email`, `account_status`, `deactivated_at`, `phone_verified_at`). Users can edit only `full_name`, `avatar_url`, `phone`, `default_currency`. Changing `phone` resets `phone_verified_at` to NULL.
+- Account status is changed ONLY by `deactivate_own_account()` (SECURITY DEFINER, uses `auth.uid()` — never a client user id).
+- Platform admins are separate from organization memberships. The `platform_admins` table has no INSERT/UPDATE/DELETE RLS policies — admin records are managed only by `grant_platform_admin()` / `revoke_platform_admin()` (super_admin only) and `bootstrap_first_platform_admin()` (service-role only, one-time).
+- A user cannot assign themselves an admin role (RLS blocks INSERT; grant function blocks self-grant).
+- The last super_admin cannot be revoked (lockout guard).
+- Account deactivation also bans the user in Supabase Auth (admin API, service-role) so new sessions are blocked.
+- See [docs/identity-and-auth.md](docs/identity-and-auth.md) for the full identity model and the first-admin bootstrap procedure.
 
 ---
 
