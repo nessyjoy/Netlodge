@@ -42,7 +42,11 @@ file_size_limit = "50MiB"
 [auth]
 enabled = true
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+additional_redirect_urls = [
+  "http://localhost:3000/auth/callback",
+  "http://localhost:3000/auth/callback?next=/dashboard/settings/password",
+  "http://localhost:3000/auth/callback?next=/dashboard/settings/profile"
+]
 jwt_expiry = 3600
 enable_signup = true
 enable_anonymous_sign_ins = false
@@ -50,7 +54,13 @@ enable_anonymous_sign_ins = false
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
-enable_confirmations = false
+# Email verification: sign-up returns no session until the user confirms via
+# the email link. In local dev, confirmation emails are captured by Inbucket
+# at http://localhost:54324. In production, enable email delivery in the
+# Supabase dashboard.
+enable_confirmations = true
+enable_otp = true
+otp_expiry = 3600
 
 [auth.sessions]
 timebox = "24h"
