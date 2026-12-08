@@ -165,6 +165,38 @@ BEGIN
 END;
 $guard$;
 
+-- Make trigger-generated audit writes independent of caller INSERT grants.
+CREATE OR REPLACE FUNCTION public.record_membership_event()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth
+AS $audit$
+DECLARE v_actor uuid := auth.uid();
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.organization_membership_events
+      (organization_id, actor_id, target_user_id, event_type, new_role)
+    VALUES (NEW.organization_id, v_actor, NEW.user_id, 'member_added', NEW.role);
+    RETURN NEW;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF NEW.role IS DISTINCT FROM OLD.role THEN
+      INSERT INTO public.organization_membership_events
+        (organization_id, actor_id, target_user_id, event_type, old_role, new_role)
+      VALUES (NEW.organization_id, v_actor, NEW.user_id, 'role_changed', OLD.role, NEW.role);
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    INSERT INTO public.organization_membership_events
+      (organization_id, actor_id, target_user_id, event_type, old_role)
+    VALUES (OLD.organization_id, v_actor, OLD.user_id, 'member_removed', OLD.role);
+    RETURN OLD;
+  END IF;
+  RETURN NULL;
+END;
+$audit$;
+REVOKE EXECUTE ON FUNCTION public.record_membership_event() FROM PUBLIC;
+
 -- ----------------------------------------------------------------------------
 -- 4. Property-level permission checks for property configuration and staff.
 -- ----------------------------------------------------------------------------
@@ -234,7 +266,7 @@ GRANT EXECUTE ON FUNCTION public.change_property_member_role(uuid, public.organi
 
 -- ----------------------------------------------------------------------------
 -- 5. Invitations expire after seven days; accept/reject/revoke are serialized.
--- Existing pending invitations receive a seven-day window from migration time.
+-- Existing pending invitations receive an expiry based on their original creation time.
 -- ----------------------------------------------------------------------------
 ALTER TABLE public.organization_invitations
 ADD COLUMN IF NOT EXISTS expires_at timestamptz;
@@ -272,7 +304,7 @@ BEGIN
      OR position('.' in split_part(v_email::text, '@', 2)) < 2 THEN
     RAISE EXCEPTION 'invalid_email';
   END IF;
-  IF v_email = public.current_user_email() THEN RAISE EXCEPTION 'You cannot invite yourself.'; END IF;
+  IF v_email = public.current_user_email()::citext THEN RAISE EXCEPTION 'You cannot invite yourself.'; END IF;
   IF p_role = 'owner' AND NOT public.current_user_is_org_owner(p_org_id) THEN
     RAISE EXCEPTION 'forbidden: only an owner may invite a new owner';
   END IF;
