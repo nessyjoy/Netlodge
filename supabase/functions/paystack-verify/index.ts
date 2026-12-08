@@ -86,6 +86,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const tx = verifyData.data;
+  if (tx.reference !== reference) {
+    return new Response(JSON.stringify({ error: "provider_reference_mismatch" }), {
+      status: 400, headers: { "Content-Type": "application/json" },
+    });
+  }
+
   const txStatus = tx.status;
   const txAmount = tx.amount;
   const txCurrency = tx.currency;
@@ -136,13 +142,14 @@ Deno.serve(async (req: Request) => {
 
   const row = (result ?? [])[0] ?? {};
 
+  const paymentSucceeded = ["verified_success", "duplicate", "late_payment_hold_expired"].includes(row.outcome);
   await adminClient
     .from("payment_attempts")
-    .update({ status: row.outcome === "verified_success" ? "success" : "failed" })
+    .update({ status: paymentSucceeded ? "success" : "failed" })
     .eq("provider_reference", reference);
 
   return new Response(JSON.stringify({
-    status: row.outcome === "verified_success" ? "confirmed" : row.outcome,
+    status: paymentSucceeded ? (row.outcome === "late_payment_hold_expired" ? "payment_received_reconciliation_required" : "confirmed") : row.outcome,
     outcome: row.outcome,
     booking_status: row.booking_status,
     payment_id: row.payment_id,
