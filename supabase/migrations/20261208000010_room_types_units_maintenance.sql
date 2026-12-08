@@ -30,21 +30,6 @@
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- ----------------------------------------------------------------------------
--- 1. Helper: resolve a room_type to its property_id (for RLS)
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.current_user_room_type_property_id(p_room_type_id uuid)
-RETURNS uuid
-LANGUAGE sql
-SECURITY DEFINER
-STABLE
-SET search_path = public
-AS $$
-  SELECT property_id FROM public.room_types WHERE id = p_room_type_id
-$$;
-REVOKE EXECUTE ON FUNCTION public.current_user_room_type_property_id(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.current_user_room_type_property_id(uuid) TO authenticated;
-
--- ----------------------------------------------------------------------------
 -- 2. room_types (categories)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.room_types (
@@ -80,11 +65,31 @@ CREATE TRIGGER room_types_set_updated_at
   EXECUTE FUNCTION public.set_updated_at();
 
 -- ----------------------------------------------------------------------------
+-- Helper: resolve a room_type to its property_id (for RLS)
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.current_user_room_type_property_id(p_room_type_id uuid)
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = pg_catalog, public, auth
+AS $
+  SELECT rt.property_id
+  FROM public.room_types AS rt
+  WHERE rt.id = p_room_type_id
+$;
+REVOKE EXECUTE ON FUNCTION public.current_user_room_type_property_id(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.current_user_room_type_property_id(uuid) TO authenticated;
+
+CREATE UNIQUE INDEX IF NOT EXISTS room_types_id_property_key
+  ON public.room_types (id, property_id);
+
+-- ----------------------------------------------------------------------------
 -- 3. units (physical rooms)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.units (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  room_type_id      uuid NOT NULL REFERENCES public.room_types(id) ON DELETE CASCADE,
+  room_type_id      uuid NOT NULL,
   property_id       uuid NOT NULL REFERENCES public.properties(id) ON DELETE CASCADE,
   unit_number       text NOT NULL,
   floor             text,
@@ -92,9 +97,16 @@ CREATE TABLE IF NOT EXISTS public.units (
   is_active         boolean NOT NULL DEFAULT true,
   operational_notes text,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  updated_at        timestamptz NOT NULL DEFAULT now()
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT units_room_type_same_property_fk
+    FOREIGN KEY (room_type_id, property_id)
+    REFERENCES public.room_types (id, property_id) ON DELETE CASCADE
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS units_id_property_key
+  ON public.units (id, property_id);
+CREATE UNIQUE INDEX IF NOT EXISTS units_id_room_type_key
+  ON public.units (id, room_type_id);
 CREATE UNIQUE INDEX IF NOT EXISTS units_property_number_key
   ON public.units (property_id, unit_number);
 CREATE INDEX IF NOT EXISTS units_room_type_idx
@@ -117,15 +129,24 @@ CREATE TRIGGER units_set_updated_at
 -- blocks on the same unit.
 CREATE TABLE IF NOT EXISTS public.maintenance_blocks (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  unit_id      uuid NOT NULL REFERENCES public.units(id) ON DELETE CASCADE,
+  unit_id      uuid NOT NULL,
   property_id  uuid NOT NULL REFERENCES public.properties(id) ON DELETE CASCADE,
-  room_type_id uuid NOT NULL REFERENCES public.room_types(id) ON DELETE CASCADE,
+  room_type_id uuid NOT NULL,
   start_date   date NOT NULL,
   end_date     date NOT NULL CHECK (end_date >= start_date),
   reason       text,
   created_by   uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT maintenance_blocks_unit_same_property_fk
+    FOREIGN KEY (unit_id, property_id)
+    REFERENCES public.units (id, property_id) ON DELETE CASCADE,
+  CONSTRAINT maintenance_blocks_room_type_same_property_fk
+    FOREIGN KEY (room_type_id, property_id)
+    REFERENCES public.room_types (id, property_id) ON DELETE CASCADE,
+  CONSTRAINT maintenance_blocks_unit_room_type_fk
+    FOREIGN KEY (unit_id, room_type_id)
+    REFERENCES public.units (id, room_type_id) ON DELETE CASCADE,
   -- No two overlapping maintenance blocks on the same unit.
   CONSTRAINT maintenance_blocks_no_overlap
     EXCLUDE USING gist (unit_id WITH =, daterange(start_date, end_date, '[]') WITH &&)
@@ -161,7 +182,7 @@ DROP POLICY IF EXISTS room_types_manage ON public.room_types;
 CREATE POLICY room_types_manage
   ON public.room_types
   FOR ALL
-  USING (public.has_org_permission(public.current_user_property_org_id(property_id), 'manage_property_settings'))
+  USING (public.has_property_permission(property_id, 'manage_property_settings'))
   WITH CHECK (public.has_org_permission(public.current_user_property_org_id(property_id), 'manage_property_settings'));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.room_types TO authenticated;
@@ -213,7 +234,7 @@ CREATE POLICY maintenance_blocks_manage
   FOR ALL
   USING (
     public.has_org_permission(public.current_user_property_org_id(property_id), 'manage_property_settings')
-    OR public.has_org_permission(public.current_user_property_org_id(property_id), 'manage_maintenance')
+    OR public.has_property_permission(property_id, 'manage_maintenance')
   )
   WITH CHECK (
     public.has_org_permission(public.current_user_property_org_id(property_id), 'manage_property_settings')
