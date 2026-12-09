@@ -24,6 +24,10 @@ BEGIN
        OR has_table_privilege('anon',v_rel,'DELETE') THEN
       RAISE EXCEPTION 'anon has direct write privileges on public.%',v_table;
     END IF;
+    IF v_table NOT IN ('reviews','property_rating_summaries')
+       AND has_table_privilege('anon',v_rel,'SELECT') THEN
+      RAISE EXCEPTION 'anon can SELECT private table public.%',v_table;
+    END IF;
     IF has_table_privilege('authenticated',v_rel,'INSERT') OR has_table_privilege('authenticated',v_rel,'UPDATE')
        OR has_table_privilege('authenticated',v_rel,'DELETE') THEN
       RAISE EXCEPTION 'authenticated has direct write privileges on public.%',v_table;
