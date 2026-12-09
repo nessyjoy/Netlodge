@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "supabase/migrations-reconciled/**"
+      - "supabase/migrations-next/**"
       - "supabase/schema-manifest.sql"
       - ".github/workflows/validate-reconciled-supabase-migrations.yml"
   workflow_dispatch:
@@ -53,11 +54,23 @@ jobs:
             index=$((index + 1))
           done < <(find supabase/migrations-reconciled -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]_*.sql' | sort)
 
+          # Candidate forward migrations are deliberately kept outside the
+          # immutable archive and appended only to the disposable replay.
+          while IFS= read -r source; do
+            base="$(basename "$source")"
+            name="${base#????_}"
+            printf -v version '20261209%06d' "$index"
+            cp "$source" "$WORKDIR/supabase/migrations/${version}_${name}"
+            index=$((index + 1))
+          done < <(find supabase/migrations-next -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]_*.sql' -print 2>/dev/null | sort)
+
           count="$(find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)"
-          test "$count" -eq 25
+          expected=$((index - 1))
+          test "$count" -eq "$expected"
+          test "$count" -ge 25
           cp supabase/schema-manifest.sql "$WORKDIR/schema-manifest.sql"
           echo "WORKDIR=$WORKDIR" >> "$GITHUB_ENV"
-          echo "Prepared $count reconciled migration files."
+          echo "Prepared $count migrations ($((count - 25)) forward candidate(s))."
 
       - name: Start isolated local Supabase stack
         run: supabase start
