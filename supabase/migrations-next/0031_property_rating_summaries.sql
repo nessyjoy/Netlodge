@@ -40,8 +40,14 @@ REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.property_ratin
 CREATE OR REPLACE FUNCTION public.refresh_property_rating_summary(p_property_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
-AS $$
+AS $
 BEGIN
+  -- During a property cascade-delete the parent row is already gone; allow
+  -- the summary's own ON DELETE CASCADE to remove the aggregate naturally.
+  IF NOT EXISTS (SELECT 1 FROM public.properties WHERE id=p_property_id) THEN
+    RETURN;
+  END IF;
+
   INSERT INTO public.property_rating_summaries(
     property_id,total_reviews,average_overall,average_cleanliness,
     average_location,average_service,average_value,last_review_at,updated_at
