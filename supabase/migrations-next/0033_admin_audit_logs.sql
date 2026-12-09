@@ -15,7 +15,7 @@ BEGIN;
 
 CREATE TABLE public.admin_audit_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  actor_id uuid, -- Historical actor identifier; retained if the auth account is deleted.
   action text NOT NULL CHECK (action IN (
     'property_published','property_suspended','property_reactivated','property_archived','review_published','review_unpublished',
     'commission_config_changed','payout_approved','payout_rejected','refund_processed',
@@ -26,7 +26,7 @@ CREATE TABLE public.admin_audit_logs (
     'property','organization','user','payout','refund','commission_config','admin_action','system'
   )),
   target_id uuid,
-  organization_id uuid REFERENCES public.organizations(id) ON DELETE SET NULL,
+  organization_id uuid, -- Historical tenant identifier; audit rows are immutable.
   details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details)='object'),
   ip_address inet,
   user_agent text CHECK (user_agent IS NULL OR char_length(user_agent)<=1000),
