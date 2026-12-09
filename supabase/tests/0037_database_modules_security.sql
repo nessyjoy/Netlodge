@@ -49,7 +49,7 @@ BEGIN
       'refresh_property_rating_summary','sync_property_rating_summary_trigger',
       'create_notification','mark_notification_read','mark_all_notifications_read',
       'notify_booking_change','notify_payment_or_refund','notify_invitation_received',
-      'notify_housekeeping_assignee','notify_published_review','log_admin_action',
+      'notify_housekeeping_assignee','notify_maintenance_reported','notify_published_review','log_admin_action',
       'publish_property','suspend_property','reactivate_property','start_admin_action',
       'finish_admin_action','refresh_reporting_views','get_daily_revenue_report',
       'get_occupancy_report','run_health_checks'
