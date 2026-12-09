@@ -76,7 +76,7 @@ BEGIN
     AND (has_function_privilege('anon',p.oid,'EXECUTE') );
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'untrusted role can execute privileged RPC(s): %',v_bad; END IF;
 
-  IF has_schema_privilege('anon','private','USAGE') OR has_schema_privilege('authenticated','private','USAGE') THEN
+  IF has_schema_privilege('anon','netlodge_private','USAGE') OR has_schema_privilege('authenticated','netlodge_private','USAGE') THEN
     RAISE EXCEPTION 'private reporting schema is exposed to anon/authenticated';
   END IF;
 
@@ -87,13 +87,13 @@ BEGIN
     AND COALESCE(c.reloptions,'{}') @> ARRAY['security_invoker=true'];
   IF v_count<>3 THEN RAISE EXCEPTION 'expected 3 security_invoker reporting views, found %',v_count; END IF;
 
-  IF to_regclass('private.mv_daily_revenue') IS NULL OR to_regclass('private.mv_occupancy') IS NULL THEN
+  IF to_regclass('netlodge_private.mv_daily_revenue') IS NULL OR to_regclass('netlodge_private.mv_occupancy') IS NULL THEN
     RAISE EXCEPTION 'private reporting materialized views are missing';
   END IF;
-  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='private' AND indexname='mv_daily_revenue_key') THEN
+  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='netlodge_private' AND indexname='mv_daily_revenue_key') THEN
     RAISE EXCEPTION 'daily revenue materialized view lacks required unique index';
   END IF;
-  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='private' AND indexname='mv_occupancy_key') THEN
+  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='netlodge_private' AND indexname='mv_occupancy_key') THEN
     RAISE EXCEPTION 'occupancy materialized view lacks required unique index';
   END IF;
 
