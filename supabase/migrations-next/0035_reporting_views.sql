@@ -16,11 +16,11 @@
 
 BEGIN;
 
-CREATE SCHEMA IF NOT EXISTS private;
+CREATE SCHEMA IF NOT EXISTS netlodge_private;
 REVOKE ALL ON SCHEMA netlodge_private FROM PUBLIC,anon,authenticated;
 GRANT USAGE ON SCHEMA netlodge_private TO service_role;
 
-CREATE MATERIALIZED VIEW netlodge_netlodge_private.mv_daily_revenue AS
+CREATE MATERIALIZED VIEW netlodge_private.mv_daily_revenue AS
 SELECT
   (p.created_at AT TIME ZONE 'UTC')::date AS revenue_date,
   p.organization_id,
@@ -36,9 +36,9 @@ WHERE p.status='success' AND p.organization_id IS NOT NULL
 GROUP BY 1,2,3;
 
 CREATE UNIQUE INDEX mv_daily_revenue_key
-ON netlodge_netlodge_private.mv_daily_revenue(revenue_date,organization_id,currency);
+ON netlodge_private.mv_daily_revenue(revenue_date,organization_id,currency);
 
-CREATE MATERIALIZED VIEW netlodge_netlodge_private.mv_occupancy AS
+CREATE MATERIALIZED VIEW netlodge_private.mv_occupancy AS
 SELECT
   id.date AS occupancy_date,
   rt.property_id,
@@ -50,10 +50,10 @@ FROM public.inventory_days id
 JOIN public.room_types rt ON rt.id=id.room_type_id;
 
 CREATE UNIQUE INDEX mv_occupancy_key
-ON netlodge_netlodge_private.mv_occupancy(occupancy_date,room_type_id);
+ON netlodge_private.mv_occupancy(occupancy_date,room_type_id);
 
-REVOKE ALL ON netlodge_netlodge_private.mv_daily_revenue,netlodge_netlodge_private.mv_occupancy FROM PUBLIC,anon,authenticated;
-GRANT SELECT ON netlodge_netlodge_private.mv_daily_revenue,netlodge_netlodge_private.mv_occupancy TO service_role;
+REVOKE ALL ON netlodge_private.mv_daily_revenue,netlodge_private.mv_occupancy FROM PUBLIC,anon,authenticated;
+GRANT SELECT ON netlodge_private.mv_daily_revenue,netlodge_private.mv_occupancy TO service_role;
 
 CREATE OR REPLACE VIEW public.v_booking_funnel
 WITH (security_invoker=true)
@@ -107,8 +107,8 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
 BEGIN
-  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_netlodge_private.mv_daily_revenue;
-  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_netlodge_private.mv_occupancy;
+  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_private.mv_daily_revenue;
+  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_private.mv_occupancy;
 END;
 $$;
 
@@ -129,7 +129,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT m.revenue_date,m.currency,m.payment_count,m.gross_revenue,m.commission,m.fees,m.net_earnings
-  FROM netlodge_netlodge_private.mv_daily_revenue m
+  FROM netlodge_private.mv_daily_revenue m
   WHERE m.organization_id=p_organization_id AND m.revenue_date BETWEEN p_from AND p_to
   ORDER BY m.revenue_date,m.currency;
 END;
@@ -152,7 +152,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT m.occupancy_date,m.room_type_id,m.room_type_name,m.total,m.held,m.booked,m.blocked,m.available,m.occupancy_pct
-  FROM netlodge_netlodge_private.mv_occupancy m
+  FROM netlodge_private.mv_occupancy m
   WHERE m.property_id=p_property_id AND m.occupancy_date BETWEEN p_from AND p_to
   ORDER BY m.occupancy_date,m.room_type_name;
 END;
