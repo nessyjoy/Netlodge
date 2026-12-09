@@ -32,7 +32,7 @@ BEGIN
        OR has_table_privilege('authenticated',v_rel,'DELETE') THEN
       RAISE EXCEPTION 'authenticated has direct write privileges on public.%',v_table;
     END IF;
-    IF EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=v_rel AND polcmd IN ('a','w','*')) THEN
+    IF EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=v_rel AND polcmd IN ('a','w','d','*')) THEN
       RAISE EXCEPTION 'public.% has a client write policy; writes must go through approved RPCs',v_table;
     END IF;
   END LOOP;
