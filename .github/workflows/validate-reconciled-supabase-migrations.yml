@@ -9,6 +9,7 @@ on:
       - "supabase/migrations-reconciled/**"
       - "supabase/migrations-next/**"
       - "supabase/schema-manifest.sql"
+      - "supabase/tests/**"
       - ".github/workflows/validate-reconciled-supabase-migrations.yml"
   workflow_dispatch:
 
