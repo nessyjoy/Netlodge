@@ -90,8 +90,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.start_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.finish_admin_action(uuid,text,jsonb) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.start_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.finish_admin_action(uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.start_admin_action(text,text,uuid,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.finish_admin_action(uuid,text,jsonb) TO authenticated;
 
