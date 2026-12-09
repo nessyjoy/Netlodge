@@ -45,6 +45,16 @@ jobs:
           major_version = 17
           TOML
 
+          # Match production's default EXECUTE privileges for functions created
+          # by postgres. Supabase local otherwise grants extra function access,
+          # which makes the replay ACL manifest differ from production.
+          cat > "$WORKDIR/supabase/migrations/20261208000000_local_postgres_function_acl.sql" <<'SQL'
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role, authenticator, supabase_admin;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role, authenticator, supabase_admin;
+          SQL
+
           index=1
           while IFS= read -r source; do
             base="$(basename "$source")"
@@ -67,10 +77,10 @@ jobs:
           count="$(find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)"
           expected=$((index - 1))
           test "$count" -eq "$expected"
-          test "$count" -ge 25
+          test "$count" -ge 26
           cp supabase/schema-manifest.sql "$WORKDIR/schema-manifest.sql"
           echo "WORKDIR=$WORKDIR" >> "$GITHUB_ENV"
-          echo "Prepared $count migrations ($((count - 25)) forward candidate(s))."
+          echo "Prepared $count migrations (25 archived, $((count - 26)) forward candidate(s), 1 local ACL prelude)."
 
       - name: Start isolated local Supabase stack
         run: supabase start
