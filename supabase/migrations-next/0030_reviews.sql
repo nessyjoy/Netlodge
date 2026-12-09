@@ -68,7 +68,9 @@ USING (
   )
 );
 
-GRANT SELECT ON public.reviews TO anon,authenticated;
+REVOKE ALL ON TABLE public.reviews FROM PUBLIC,anon,authenticated;
+GRANT SELECT (id,property_id,rating_overall,rating_cleanliness,rating_location,rating_service,rating_value,title,body,is_published,published_at,operator_reply,operator_replied_at,created_at,updated_at)
+ON public.reviews TO anon,authenticated;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.reviews FROM PUBLIC,anon,authenticated;
 
 CREATE OR REPLACE FUNCTION public.create_review(
