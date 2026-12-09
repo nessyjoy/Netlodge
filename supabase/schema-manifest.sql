@@ -47,7 +47,7 @@ SELECT jsonb_pretty(jsonb_build_object(
  ),
  'functions', (
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
-   'schema',n.nspname,'signature',p.oid::regprocedure::text,'language',l.lanname,
+   'schema',n.nspname,'signature',p.oid::regprocedure::text,'owner',owner_role.rolname,'language',l.lanname,
    'volatility',p.provolatile,'security_definer',p.prosecdef,'strict',p.proisstrict,
    'returns_set',p.proretset,'config',p.proconfig,
    'acl', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
@@ -59,7 +59,18 @@ SELECT jsonb_pretty(jsonb_build_object(
    'definition',pg_get_functiondef(p.oid)
   ) ORDER BY n.nspname,p.oid::regprocedure::text),'[]'::jsonb)
   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-  JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname='public' AND p.prokind='f'
+  JOIN pg_language l ON l.oid=p.prolang
+  JOIN pg_roles owner_role ON owner_role.oid=p.proowner
+  WHERE n.nspname='public' AND p.prokind='f'
+ ),
+ 'default_function_acl', (
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+   'owner',r.rolname,'schema',n.nspname,'acl',d.defaclacl
+  ) ORDER BY r.rolname,COALESCE(n.nspname,'')),'[]'::jsonb)
+  FROM pg_default_acl d
+  JOIN pg_roles r ON r.oid=d.defaclrole
+  LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace
+  WHERE d.defaclobjtype='f' AND (n.nspname='public' OR n.oid IS NULL)
  ),
  'triggers', (
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
