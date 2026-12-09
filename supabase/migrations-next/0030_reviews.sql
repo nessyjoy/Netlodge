@@ -165,11 +165,11 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.edit_own_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.publish_review(uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.unpublish_review(uuid,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.reply_to_review(uuid,text) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.create_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.edit_own_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.publish_review(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.unpublish_review(uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.reply_to_review(uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.create_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.edit_own_review(uuid,smallint,smallint,smallint,smallint,smallint,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.publish_review(uuid) TO authenticated;
