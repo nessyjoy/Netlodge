@@ -178,7 +178,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.create_checkout_cleaning_task()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, auth, pg_temp
-AS $
+AS $$
 DECLARE v_org_id uuid;
 BEGIN
   IF NEW.status='checked_out' AND OLD.status IS DISTINCT FROM NEW.status AND NEW.property_id IS NOT NULL THEN
