@@ -126,9 +126,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.report_maintenance_issue(uuid,uuid,text,text,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.assign_maintenance_task(uuid,uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.resolve_maintenance_task(uuid,text,bigint) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.report_maintenance_issue(uuid,uuid,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.assign_maintenance_task(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.resolve_maintenance_task(uuid,text,bigint) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.report_maintenance_issue(uuid,uuid,text,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.assign_maintenance_task(uuid,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_maintenance_task(uuid,text,bigint) TO authenticated;
