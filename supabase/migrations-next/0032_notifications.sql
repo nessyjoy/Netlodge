@@ -254,15 +254,15 @@ CREATE TRIGGER maintenance_tasks_notify_reported
 AFTER INSERT ON public.maintenance_tasks
 FOR EACH ROW EXECUTE FUNCTION public.notify_maintenance_reported();
 
-REVOKE ALL ON FUNCTION public.create_notification(uuid,text,text,text,text,uuid,uuid) FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.mark_notification_read(uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.mark_all_notifications_read() FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.notify_booking_change() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.notify_payment_or_refund() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.notify_invitation_received() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.notify_housekeeping_assignee() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.notify_maintenance_reported() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.notify_published_review() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.create_notification(uuid,text,text,text,text,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.mark_notification_read(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.mark_all_notifications_read() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_booking_change() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_payment_or_refund() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_invitation_received() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_housekeeping_assignee() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_maintenance_reported() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.notify_published_review() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.create_notification(uuid,text,text,text,text,uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mark_notification_read(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_all_notifications_read() TO authenticated;
