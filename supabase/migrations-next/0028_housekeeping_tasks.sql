@@ -66,6 +66,7 @@ USING (
   )
 );
 
+REVOKE ALL ON TABLE public.housekeeping_tasks FROM PUBLIC,anon;
 GRANT SELECT ON public.housekeeping_tasks TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.housekeeping_tasks FROM PUBLIC, anon, authenticated;
 
