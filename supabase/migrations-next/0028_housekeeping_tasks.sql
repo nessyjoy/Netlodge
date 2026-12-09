@@ -93,7 +93,8 @@ BEGIN
   IF NOT public.has_property_permission(p_property_id,'manage_housekeeping') THEN
     RAISE EXCEPTION 'manage_housekeeping permission required' USING ERRCODE='42501';
   END IF;
-  IF p_task_type NOT IN ('checkout_cleaning','deep_clean','maintenance_clean','inspection','other')
+  IF p_task_type IS NULL OR p_priority IS NULL
+     OR p_task_type NOT IN ('checkout_cleaning','deep_clean','maintenance_clean','inspection','other')
      OR p_priority NOT IN ('low','normal','high','urgent') THEN
     RAISE EXCEPTION 'invalid task type or priority' USING ERRCODE='22023';
   END IF;
@@ -177,11 +178,14 @@ $$;
 CREATE OR REPLACE FUNCTION public.create_checkout_cleaning_task()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, auth, pg_temp
-AS $$
+AS $
+DECLARE v_org_id uuid;
 BEGIN
   IF NEW.status='checked_out' AND OLD.status IS DISTINCT FROM NEW.status AND NEW.property_id IS NOT NULL THEN
+    SELECT organization_id INTO v_org_id FROM public.properties WHERE id=NEW.property_id;
+    IF v_org_id IS NULL THEN RETURN NEW; END IF;
     INSERT INTO public.housekeeping_tasks(property_id,organization_id,booking_id,task_type,status,priority,due_at,notes)
-    VALUES(NEW.property_id,NEW.organization_id,NEW.id,'checkout_cleaning','pending','high',now(),
+    VALUES(NEW.property_id,v_org_id,NEW.id,'checkout_cleaning','pending','high',now(),
            'Automatically generated after guest checkout. Assign the physical unit after room allocation is confirmed.')
     ON CONFLICT (booking_id) WHERE booking_id IS NOT NULL AND task_type='checkout_cleaning' DO NOTHING;
   END IF;
