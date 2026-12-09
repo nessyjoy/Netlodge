@@ -85,6 +85,28 @@ BEGIN
     RAISE EXCEPTION 'review API exposes private guest, booking, or tenant identifiers';
   END IF;
 
+  SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text)
+  INTO v_bad
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public'
+    AND p.proname = ANY(ARRAY[
+      'create_checkout_cleaning_task','refresh_property_rating_summary',
+      'sync_property_rating_summary_trigger','create_notification',
+      'notify_booking_change','notify_payment_or_refund','notify_invitation_received',
+      'notify_housekeeping_assignee','notify_maintenance_reported','notify_published_review',
+      'prevent_admin_audit_mutation','log_admin_action','refresh_reporting_views','run_health_checks'
+    ])
+    AND has_function_privilege('authenticated',p.oid,'EXECUTE');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'authenticated role can execute internal-only function(s): %',v_bad;
+  END IF;
+
+  IF NOT has_function_privilege('service_role','public.create_notification(uuid,text,text,text,text,uuid,uuid)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.refresh_reporting_views()','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.run_health_checks()','EXECUTE') THEN
+    RAISE EXCEPTION 'required service_role function grants are missing';
+  END IF;
+
   IF has_schema_privilege('anon','netlodge_private','USAGE') OR has_schema_privilege('authenticated','netlodge_private','USAGE') THEN
     RAISE EXCEPTION 'private reporting schema is exposed to anon/authenticated';
   END IF;
