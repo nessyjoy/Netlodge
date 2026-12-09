@@ -148,3 +148,12 @@ BEGIN
   END IF;
 END;
 $$;
+-- The live database explicitly grants PUBLIC EXECUTE on these trigger functions.
+-- PostgreSQL trigger functions cannot be invoked as ordinary functions; preserve
+-- the observed ACLs for exact catalog parity.
+GRANT EXECUTE ON FUNCTION public.guard_booking_status() TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_ledger_immutability() TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_ledger_transaction() TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_membership_self_role() TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_profile_update() TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_property_status() TO PUBLIC;
