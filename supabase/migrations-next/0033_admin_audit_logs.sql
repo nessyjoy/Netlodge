@@ -134,71 +134,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.publish_property(p_property_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,pg_temp
-AS $$
-DECLARE v_property public.properties%ROWTYPE;
-BEGIN
-  IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
-    RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
-  END IF;
-  SELECT * INTO v_property FROM public.properties WHERE id=p_property_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
-  IF v_property.status='published' THEN RETURN; END IF;
-  IF v_property.status<>'pending_review' THEN RAISE EXCEPTION 'only properties pending review can be published'; END IF;
-  PERFORM set_config('netlodge.bypass_guard','true',true);
-  UPDATE public.properties SET status='published' WHERE id=p_property_id;
-  PERFORM public.log_admin_action('property_published','property',p_property_id,jsonb_build_object('previous_status',v_property.status));
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.suspend_property(p_property_id uuid,p_reason text)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,pg_temp
-AS $$
-DECLARE v_property public.properties%ROWTYPE;
-BEGIN
-  IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
-    RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
-  END IF;
-  IF p_reason IS NULL OR char_length(trim(p_reason))<5 OR char_length(p_reason)>2000 THEN RAISE EXCEPTION 'a 5-2000 character suspension reason is required' USING ERRCODE='22023'; END IF;
-  SELECT * INTO v_property FROM public.properties WHERE id=p_property_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
-  IF v_property.status='suspended' THEN RETURN; END IF;
-  IF v_property.status<>'published' THEN RAISE EXCEPTION 'only published properties can be suspended'; END IF;
-  PERFORM set_config('netlodge.bypass_guard','true',true);
-  UPDATE public.properties SET status='suspended' WHERE id=p_property_id;
-  PERFORM public.log_admin_action('property_suspended','property',p_property_id,jsonb_build_object('reason',p_reason,'previous_status',v_property.status));
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.reactivate_property(p_property_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,pg_temp
-AS $$
-DECLARE v_property public.properties%ROWTYPE;
-BEGIN
-  IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
-    RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
-  END IF;
-  SELECT * INTO v_property FROM public.properties WHERE id=p_property_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'property not found'; END IF;
-  IF v_property.status='published' THEN RETURN; END IF;
-  IF v_property.status<>'suspended' THEN RAISE EXCEPTION 'only suspended properties can be reactivated'; END IF;
-  PERFORM set_config('netlodge.bypass_guard','true',true);
-  UPDATE public.properties SET status='published' WHERE id=p_property_id;
-  PERFORM public.log_admin_action('property_reactivated','property',p_property_id,jsonb_build_object('previous_status',v_property.status));
-END;
-$$;
-
 REVOKE ALL ON FUNCTION public.prevent_admin_audit_mutation() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.publish_property(uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.suspend_property(uuid,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.reactivate_property(uuid) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.publish_property(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.suspend_property(uuid,text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.reactivate_property(uuid) TO authenticated;
 
 COMMIT;
