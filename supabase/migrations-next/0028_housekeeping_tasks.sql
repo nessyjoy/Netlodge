@@ -197,11 +197,11 @@ CREATE TRIGGER bookings_checkout_housekeeping
 AFTER UPDATE OF status ON public.bookings
 FOR EACH ROW EXECUTE FUNCTION public.create_checkout_cleaning_task();
 
-REVOKE ALL ON FUNCTION public.create_housekeeping_task(uuid,uuid,text,text,uuid,timestamptz,text) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.assign_housekeeping_task(uuid,uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.start_housekeeping_task(uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.complete_housekeeping_task(uuid) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.create_checkout_cleaning_task() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.create_housekeeping_task(uuid,uuid,text,text,uuid,timestamptz,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.assign_housekeeping_task(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.start_housekeeping_task(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.complete_housekeeping_task(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.create_checkout_cleaning_task() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.create_housekeeping_task(uuid,uuid,text,text,uuid,timestamptz,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.assign_housekeeping_task(uuid,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.start_housekeeping_task(uuid) TO authenticated;
