@@ -118,7 +118,7 @@ CREATE OR REPLACE FUNCTION public.get_daily_revenue_report(
   revenue_date date,currency public.currency_code,payment_count bigint,
   gross_revenue bigint,commission bigint,fees bigint,net_earnings bigint
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,netlodge_private,pg_temp
+SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) THEN RAISE EXCEPTION 'active authenticated account required' USING ERRCODE='42501'; END IF;
@@ -141,7 +141,7 @@ CREATE OR REPLACE FUNCTION public.get_occupancy_report(
   occupancy_date date,room_type_id uuid,room_type_name text,
   total integer,held integer,booked integer,blocked integer,available integer,occupancy_pct numeric
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,netlodge_private,pg_temp
+SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) THEN RAISE EXCEPTION 'active authenticated account required' USING ERRCODE='42501'; END IF;
