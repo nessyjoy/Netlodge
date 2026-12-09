@@ -70,7 +70,7 @@ SELECT jsonb_pretty(jsonb_build_object(
   FROM pg_default_acl d
   JOIN pg_roles r ON r.oid=d.defaclrole
   LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace
-  WHERE d.defaclobjtype='f' AND (n.nspname='public' OR n.oid IS NULL)
+  WHERE d.defaclobjtype='f' AND n.nspname='public'
  ),
  'triggers', (
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
