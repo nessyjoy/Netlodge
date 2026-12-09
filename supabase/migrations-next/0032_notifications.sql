@@ -227,6 +227,33 @@ CREATE TRIGGER reviews_notify_published
 AFTER INSERT OR UPDATE OF is_published ON public.reviews
 FOR EACH ROW EXECUTE FUNCTION public.notify_published_review();
 
+CREATE OR REPLACE FUNCTION public.notify_maintenance_reported()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $
+BEGIN
+  PERFORM public.create_notification(m.user_id,'maintenance_reported','Maintenance issue reported',
+    'A maintenance issue requires attention.','maintenance_task',NEW.id,NEW.organization_id)
+  FROM (
+    SELECT om.user_id
+    FROM public.organization_members om
+    WHERE om.organization_id=NEW.organization_id
+      AND public.role_has_permission(om.role,'manage_maintenance')
+    UNION
+    SELECT pm.user_id
+    FROM public.property_memberships pm
+    WHERE pm.property_id=NEW.property_id
+      AND public.role_has_permission(pm.role,'manage_maintenance')
+  ) m
+  WHERE m.user_id IS DISTINCT FROM NEW.reported_by;
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER maintenance_tasks_notify_reported
+AFTER INSERT ON public.maintenance_tasks
+FOR EACH ROW EXECUTE FUNCTION public.notify_maintenance_reported();
+
 REVOKE ALL ON FUNCTION public.create_notification(uuid,text,text,text,text,uuid,uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.mark_notification_read(uuid) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.mark_all_notifications_read() FROM PUBLIC,anon;
@@ -234,6 +261,7 @@ REVOKE ALL ON FUNCTION public.notify_booking_change() FROM PUBLIC,anon,authentic
 REVOKE ALL ON FUNCTION public.notify_payment_or_refund() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.notify_invitation_received() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.notify_housekeeping_assignee() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.notify_maintenance_reported() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.notify_published_review() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.create_notification(uuid,text,text,text,text,uuid,uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mark_notification_read(uuid) TO authenticated;
