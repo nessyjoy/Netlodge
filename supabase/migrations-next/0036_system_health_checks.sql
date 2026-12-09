@@ -141,7 +141,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.run_health_checks() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.run_health_checks() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.run_health_checks() TO service_role;
 
 COMMIT;
