@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "supabase/migrations-reconciled/**"
+      - "supabase/schema-manifest.sql"
       - ".github/workflows/validate-reconciled-supabase-migrations.yml"
   workflow_dispatch:
 
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   clean-install:
-    name: Clean-install replay (local Supabase)
+    name: Clean-install replay and schema manifest
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,6 +55,7 @@ jobs:
 
           count="$(find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)"
           test "$count" -eq 25
+          cp supabase/schema-manifest.sql "$WORKDIR/schema-manifest.sql"
           echo "WORKDIR=$WORKDIR" >> "$GITHUB_ENV"
           echo "Prepared $count reconciled migration files."
 
@@ -65,12 +67,24 @@ jobs:
         run: supabase db reset --local
         working-directory: ${{ runner.temp }}/netlodge-supabase-replay
 
-      - name: Verify migration history
+      - name: Verify migration history and export schema manifest
         shell: bash
         run: |
           set -euo pipefail
           supabase migration list --local
+          eval "$(supabase status -o env | grep '^DB_URL=')"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f schema-manifest.sql -o schema-manifest.json
+          test -s schema-manifest.json
+          echo "Local schema manifest generated ($(wc -c < schema-manifest.json) bytes)."
         working-directory: ${{ runner.temp }}/netlodge-supabase-replay
+
+      - name: Upload local schema manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: netlodge-local-schema-manifest
+          path: ${{ runner.temp }}/netlodge-supabase-replay/schema-manifest.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Stop local Supabase stack
         if: always()
