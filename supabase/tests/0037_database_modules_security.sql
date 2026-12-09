@@ -66,7 +66,7 @@ BEGIN
       'start_admin_action','finish_admin_action','refresh_reporting_views',
       'get_daily_revenue_report','get_occupancy_report','run_health_checks'
     ])
-    AND (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('public',p.oid,'EXECUTE'));
+    AND (has_function_privilege('anon',p.oid,'EXECUTE') );
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'untrusted role can execute privileged RPC(s): %',v_bad; END IF;
 
   IF has_schema_privilege('anon','private','USAGE') OR has_schema_privilege('authenticated','private','USAGE') THEN
