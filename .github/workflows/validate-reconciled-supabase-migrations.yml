@@ -37,7 +37,11 @@ jobs:
           set -euo pipefail
           WORKDIR="$RUNNER_TEMP/netlodge-supabase-replay"
           mkdir -p "$WORKDIR/supabase/migrations"
-          cp supabase/config.toml "$WORKDIR/supabase/config.toml"
+          cat > "$WORKDIR/supabase/config.toml" <<'TOML'
+          project_id = "netlodge-replay-validation"
+          [db]
+          major_version = 17
+          TOML
 
           index=1
           while IFS= read -r source; do
