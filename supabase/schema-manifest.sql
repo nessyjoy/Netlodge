@@ -44,6 +44,13 @@ SELECT jsonb_pretty(jsonb_build_object(
   SELECT COALESCE(jsonb_agg(jsonb_build_object('name',e.extname,'version',e.extversion,'schema',n.nspname)
    ORDER BY e.extname),'[]'::jsonb)
   FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+  WHERE e.extname NOT IN ('pg_graphql','pg_net')
+ ),
+ 'platform_extensions', (
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('name',e.extname,'version',e.extversion,'schema',n.nspname)
+   ORDER BY e.extname),'[]'::jsonb)
+  FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+  WHERE e.extname IN ('pg_graphql','pg_net')
  ),
  'functions', (
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
