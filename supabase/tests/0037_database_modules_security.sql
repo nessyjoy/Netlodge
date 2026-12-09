@@ -56,7 +56,7 @@ BEGIN
     ])
     AND NOT EXISTS (
       SELECT 1 FROM unnest(COALESCE(p.proconfig,'{}'::text[])) cfg
-      WHERE regexp_replace(cfg,'\\s+','','g')='search_path=pg_catalog,public,auth,pg_temp'
+      WHERE regexp_replace(cfg,'[[:space:]]+','','g')='search_path=pg_catalog,public,auth,pg_temp'
     );
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'SECURITY DEFINER function(s) missing pinned search_path: %',v_bad; END IF;
 
