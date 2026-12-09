@@ -54,7 +54,10 @@ BEGIN
       'finish_admin_action','refresh_reporting_views','get_daily_revenue_report',
       'get_occupancy_report','run_health_checks'
     ])
-    AND NOT COALESCE(p.proconfig @> ARRAY['search_path=pg_catalog, public, auth, pg_temp'],false);
+    AND NOT EXISTS (
+      SELECT 1 FROM unnest(COALESCE(p.proconfig,'{}'::text[])) cfg
+      WHERE regexp_replace(cfg,'\\s+','','g')='search_path=pg_catalog,public,auth,pg_temp'
+    );
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'SECURITY DEFINER function(s) missing pinned search_path: %',v_bad; END IF;
 
   SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text)
