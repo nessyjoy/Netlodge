@@ -76,6 +76,15 @@ BEGIN
     AND (has_function_privilege('anon',p.oid,'EXECUTE') );
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'untrusted role can execute privileged RPC(s): %',v_bad; END IF;
 
+  IF has_column_privilege('anon','public.reviews','guest_user_id','SELECT')
+     OR has_column_privilege('anon','public.reviews','booking_id','SELECT')
+     OR has_column_privilege('anon','public.reviews','organization_id','SELECT')
+     OR has_column_privilege('authenticated','public.reviews','guest_user_id','SELECT')
+     OR has_column_privilege('authenticated','public.reviews','booking_id','SELECT')
+     OR has_column_privilege('authenticated','public.reviews','organization_id','SELECT') THEN
+    RAISE EXCEPTION 'review API exposes private guest, booking, or tenant identifiers';
+  END IF;
+
   IF has_schema_privilege('anon','netlodge_private','USAGE') OR has_schema_privilege('authenticated','netlodge_private','USAGE') THEN
     RAISE EXCEPTION 'private reporting schema is exposed to anon/authenticated';
   END IF;
