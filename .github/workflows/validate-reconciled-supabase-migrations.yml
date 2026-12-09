@@ -101,7 +101,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f database_modules_security.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f schema-manifest.sql -o schema-manifest.json
           test -s schema-manifest.json
-          echo "Local schema manifest generated ($(wc -c < schema-manifest.json) bytes)."
+          echo "Security contract tests passed; local schema manifest generated ($(wc -c < schema-manifest.json) bytes)."
         working-directory: ${{ runner.temp }}/netlodge-supabase-replay
 
       - name: Upload local schema manifest
