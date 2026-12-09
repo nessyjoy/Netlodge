@@ -141,3 +141,19 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- Exercise the actual column-level grants under the client roles. The query
+-- projections intentionally exclude booking, guest and tenant identifiers.
+SET ROLE anon;
+SELECT id,property_id,rating_overall,rating_cleanliness,rating_location,
+       rating_service,rating_value,title,body,is_published,published_at,
+       operator_reply,operator_replied_at,created_at,updated_at
+FROM public.reviews LIMIT 0;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT id,property_id,rating_overall,rating_cleanliness,rating_location,
+       rating_service,rating_value,title,body,is_published,published_at,
+       operator_reply,operator_replied_at,created_at,updated_at
+FROM public.reviews LIMIT 0;
+RESET ROLE;
