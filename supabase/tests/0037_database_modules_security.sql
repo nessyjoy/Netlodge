@@ -69,7 +69,7 @@ BEGIN
       'report_maintenance_issue','assign_maintenance_task','resolve_maintenance_task',
       'create_review','edit_own_review','publish_review','unpublish_review','reply_to_review',
       'create_notification','mark_notification_read','mark_all_notifications_read',
-      'log_admin_action','publish_property','suspend_property','reactivate_property',
+      'log_admin_action',
       'start_admin_action','finish_admin_action','refresh_reporting_views',
       'get_daily_revenue_report','get_occupancy_report','run_health_checks'
     ])
