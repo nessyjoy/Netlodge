@@ -36,6 +36,7 @@ CREATE POLICY system_health_checks_admin_read
 ON public.system_health_checks FOR SELECT TO authenticated
 USING (public.is_active_account((SELECT auth.uid())) AND public.is_platform_admin());
 
+REVOKE ALL ON TABLE public.system_health_checks FROM PUBLIC,anon;
 GRANT SELECT ON public.system_health_checks TO authenticated;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.system_health_checks FROM PUBLIC,anon,authenticated;
 
