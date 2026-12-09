@@ -157,3 +157,48 @@ GRANT EXECUTE ON FUNCTION public.guard_ledger_transaction() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.guard_membership_self_role() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.guard_profile_update() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.guard_property_status() TO PUBLIC;
+
+
+-- ----------------------------------------------------------------------------
+-- 5. Assertions: preserve the six production PUBLIC EXECUTE grants and the
+--    effective public-schema default function ACL.
+-- ----------------------------------------------------------------------------
+DO $$
+DECLARE
+  v_public_grant_count integer;
+  v_postgres_public_default text;
+BEGIN
+  SELECT count(*) INTO v_public_grant_count
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+  WHERE n.nspname = 'public'
+    AND p.prokind = 'f'
+    AND p.oid::regprocedure::text IN (
+      'guard_booking_status()',
+      'guard_ledger_immutability()',
+      'guard_ledger_transaction()',
+      'guard_membership_self_role()',
+      'guard_profile_update()',
+      'guard_property_status()'
+    )
+    AND a.grantee = 0
+    AND a.privilege_type = 'EXECUTE';
+
+  IF v_public_grant_count <> 6 THEN
+    RAISE EXCEPTION 'Expected PUBLIC EXECUTE on six production trigger functions; found %', v_public_grant_count;
+  END IF;
+
+  SELECT d.defaclacl::text INTO v_postgres_public_default
+  FROM pg_default_acl d
+  JOIN pg_roles r ON r.oid = d.defaclrole
+  JOIN pg_namespace n ON n.oid = d.defaclnamespace
+  WHERE d.defaclobjtype = 'f'
+    AND r.rolname = 'postgres'
+    AND n.nspname = 'public';
+
+  IF v_postgres_public_default IS DISTINCT FROM '{postgres=X/postgres}' THEN
+    RAISE EXCEPTION 'postgres public-schema default function ACL differs from production: %', v_postgres_public_default;
+  END IF;
+END;
+$$;
