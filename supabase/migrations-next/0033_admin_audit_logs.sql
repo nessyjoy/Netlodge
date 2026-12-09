@@ -70,7 +70,7 @@ CREATE OR REPLACE FUNCTION public.log_admin_action(
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
-DECLARE v_id uuid; v_org uuid; v_headers jsonb; v_ip inet;
+DECLARE v_id uuid; v_org uuid; v_headers jsonb;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
     RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
@@ -153,11 +153,10 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.prevent_admin_audit_mutation() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.publish_property(uuid) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.suspend_property(uuid,text) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.reactivate_property(uuid) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.publish_property(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.suspend_property(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.reactivate_property(uuid) TO authenticated;
