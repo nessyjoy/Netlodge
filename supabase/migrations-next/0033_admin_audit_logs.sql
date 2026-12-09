@@ -70,7 +70,7 @@ CREATE OR REPLACE FUNCTION public.log_admin_action(
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
-DECLARE v_id uuid; v_org uuid;
+DECLARE v_id uuid; v_org uuid; v_headers jsonb; v_ip inet;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
     RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
@@ -79,10 +79,15 @@ BEGIN
   IF p_target_type='property' AND p_target_id IS NOT NULL THEN
     SELECT organization_id INTO v_org FROM public.properties WHERE id=p_target_id;
   END IF;
+  BEGIN
+    v_headers:=NULLIF(current_setting('request.headers',true),'')::jsonb;
+    v_ip:=split_part(COALESCE(v_headers->>'x-forwarded-for',''),',',1)::inet;
+  EXCEPTION WHEN OTHERS THEN
+    v_ip:=NULL;
+  END;
   INSERT INTO public.admin_audit_logs(actor_id,action,target_type,target_id,organization_id,details,ip_address,user_agent)
   VALUES(auth.uid(),p_action,p_target_type,p_target_id,v_org,COALESCE(p_details,'{}'::jsonb),
-    NULLIF(current_setting('request.headers',true),'')::jsonb->>'x-forwarded-for',
-    left(NULLIF(current_setting('request.headers',true),'')::jsonb->>'user-agent',1000))
+    v_ip,left(v_headers->>'user-agent',1000))
   RETURNING id INTO v_id;
   RETURN v_id;
 END;
