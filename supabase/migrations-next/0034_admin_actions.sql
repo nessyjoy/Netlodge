@@ -39,6 +39,7 @@ CREATE POLICY admin_actions_platform_admin_read
 ON public.admin_actions FOR SELECT TO authenticated
 USING (public.is_active_account((SELECT auth.uid())) AND public.is_platform_admin());
 
+REVOKE ALL ON TABLE public.admin_actions FROM PUBLIC,anon;
 GRANT SELECT ON public.admin_actions TO authenticated;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.admin_actions FROM PUBLIC,anon,authenticated;
 
