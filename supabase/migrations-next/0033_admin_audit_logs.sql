@@ -17,7 +17,7 @@ CREATE TABLE public.admin_audit_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   action text NOT NULL CHECK (action IN (
-    'property_published','property_suspended','property_reactivated','property_archived',
+    'property_published','property_suspended','property_reactivated','property_archived','review_published','review_unpublished',
     'commission_config_changed','payout_approved','payout_rejected','refund_processed',
     'user_banned','user_reactivated','config_changed',
     'admin_action_started','admin_action_completed','admin_action_failed','admin_action_reverted'
@@ -93,6 +93,45 @@ BEGIN
   RETURN v_id;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.publish_review(p_review_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $
+DECLARE v_review public.reviews%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
+    RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
+  END IF;
+  SELECT * INTO v_review FROM public.reviews WHERE id=p_review_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'review not found'; END IF;
+  IF v_review.is_published THEN RETURN; END IF;
+  UPDATE public.reviews SET is_published=true,published_at=now() WHERE id=p_review_id;
+  PERFORM public.log_admin_action('review_published','property',v_review.property_id,
+    jsonb_build_object('review_id',p_review_id,'booking_id',v_review.booking_id));
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.unpublish_review(p_review_id uuid,p_reason text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $
+DECLARE v_review public.reviews%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
+    RAISE EXCEPTION 'active platform administrator required' USING ERRCODE='42501';
+  END IF;
+  IF p_reason IS NULL OR char_length(trim(p_reason))<5 OR char_length(p_reason)>2000 THEN
+    RAISE EXCEPTION 'a 5-2000 character moderation reason is required' USING ERRCODE='22023';
+  END IF;
+  SELECT * INTO v_review FROM public.reviews WHERE id=p_review_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'review not found'; END IF;
+  IF NOT v_review.is_published THEN RETURN; END IF;
+  UPDATE public.reviews SET is_published=false,published_at=NULL WHERE id=p_review_id;
+  PERFORM public.log_admin_action('review_unpublished','property',v_review.property_id,
+    jsonb_build_object('review_id',p_review_id,'reason',p_reason));
+END;
+$;
 
 CREATE OR REPLACE FUNCTION public.publish_property(p_property_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
