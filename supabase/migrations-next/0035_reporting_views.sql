@@ -158,9 +158,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.refresh_reporting_views() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.get_daily_revenue_report(uuid,date,date) FROM PUBLIC,anon;
-REVOKE ALL ON FUNCTION public.get_occupancy_report(uuid,date,date) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.refresh_reporting_views() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.get_daily_revenue_report(uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.get_occupancy_report(uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.refresh_reporting_views() TO service_role;
 GRANT EXECUTE ON FUNCTION public.get_daily_revenue_report(uuid,date,date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_occupancy_report(uuid,date,date) TO authenticated;
