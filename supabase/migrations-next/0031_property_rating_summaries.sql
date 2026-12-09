@@ -116,7 +116,7 @@ ON CONFLICT(property_id) DO UPDATE SET
   average_service=EXCLUDED.average_service,average_value=EXCLUDED.average_value,
   last_review_at=EXCLUDED.last_review_at,updated_at=now();
 
-REVOKE ALL ON FUNCTION public.refresh_property_rating_summary(uuid) FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.sync_property_rating_summary_trigger() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.refresh_property_rating_summary(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.sync_property_rating_summary_trigger() FROM PUBLIC,anon,authenticated,service_role;
 
 COMMIT;
