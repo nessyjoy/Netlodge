@@ -134,7 +134,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.prevent_admin_audit_mutation() FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.prevent_admin_audit_mutation() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.log_admin_action(text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 COMMIT;
