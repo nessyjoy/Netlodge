@@ -14,7 +14,7 @@ BEGIN;
 
 CREATE TABLE public.admin_actions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  admin_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  admin_id uuid NOT NULL, -- Historical actor identifier; retained independently of auth account lifecycle.
   action_type text NOT NULL CHECK (char_length(trim(action_type)) BETWEEN 3 AND 100),
   target_entity text CHECK (target_entity IS NULL OR char_length(target_entity)<=80),
   target_id uuid,
