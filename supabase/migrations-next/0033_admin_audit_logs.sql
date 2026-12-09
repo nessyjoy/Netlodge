@@ -45,6 +45,7 @@ CREATE POLICY admin_audit_logs_platform_admin_read
 ON public.admin_audit_logs FOR SELECT TO authenticated
 USING (public.is_active_account((SELECT auth.uid())) AND public.is_platform_admin());
 
+REVOKE ALL ON TABLE public.admin_audit_logs FROM PUBLIC,anon;
 GRANT SELECT ON public.admin_audit_logs TO authenticated;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.admin_audit_logs FROM PUBLIC,anon,authenticated;
 
