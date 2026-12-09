@@ -98,7 +98,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.publish_review(p_review_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
-AS $
+AS $$
 DECLARE v_review public.reviews%ROWTYPE;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
@@ -111,12 +111,12 @@ BEGIN
   PERFORM public.log_admin_action('review_published','property',v_review.property_id,
     jsonb_build_object('review_id',p_review_id,'booking_id',v_review.booking_id));
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.unpublish_review(p_review_id uuid,p_reason text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
-AS $
+AS $$
 DECLARE v_review public.reviews%ROWTYPE;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) OR NOT public.is_platform_admin() THEN
@@ -132,7 +132,7 @@ BEGIN
   PERFORM public.log_admin_action('review_unpublished','property',v_review.property_id,
     jsonb_build_object('review_id',p_review_id,'reason',p_reason));
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.publish_property(p_property_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
