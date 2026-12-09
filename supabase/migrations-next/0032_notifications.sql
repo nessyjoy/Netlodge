@@ -230,7 +230,7 @@ FOR EACH ROW EXECUTE FUNCTION public.notify_published_review();
 CREATE OR REPLACE FUNCTION public.notify_maintenance_reported()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
-AS $
+AS $$
 BEGIN
   PERFORM public.create_notification(m.user_id,'maintenance_reported','Maintenance issue reported',
     'A maintenance issue requires attention.','maintenance_task',NEW.id,NEW.organization_id)
@@ -248,7 +248,7 @@ BEGIN
   WHERE m.user_id IS DISTINCT FROM NEW.reported_by;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER maintenance_tasks_notify_reported
 AFTER INSERT ON public.maintenance_tasks
