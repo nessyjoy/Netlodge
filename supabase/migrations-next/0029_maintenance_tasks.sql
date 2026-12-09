@@ -76,7 +76,8 @@ BEGIN
        OR public.has_property_permission(p_property_id,'manage_property_settings')) THEN
     RAISE EXCEPTION 'maintenance reporting permission required' USING ERRCODE='42501';
   END IF;
-  IF p_issue_type NOT IN ('plumbing','electrical','hvac','structural','appliance','other')
+  IF p_issue_type IS NULL OR p_priority IS NULL
+     OR p_issue_type NOT IN ('plumbing','electrical','hvac','structural','appliance','other')
      OR p_priority NOT IN ('low','normal','high','urgent') THEN RAISE EXCEPTION 'invalid issue type or priority' USING ERRCODE='22023'; END IF;
   SELECT organization_id INTO v_org FROM public.properties WHERE id=p_property_id;
   IF v_org IS NULL THEN RAISE EXCEPTION 'property not found'; END IF;
