@@ -9,6 +9,7 @@ on:
       - "supabase/migrations-reconciled/**"
       - "supabase/migrations-next/**"
       - "supabase/schema-manifest.sql"
+      - "supabase/tests/**"
       - ".github/workflows/validate-reconciled-supabase-migrations.yml"
   workflow_dispatch:
 
@@ -83,6 +84,8 @@ jobs:
           test "$count" -eq "$expected"
           test "$count" -ge 26
           cp supabase/schema-manifest.sql "$WORKDIR/schema-manifest.sql"
+          cp supabase/tests/0037_database_modules_security.sql "$WORKDIR/database_modules_security.sql"
+          cp supabase/tests/0038_database_modules_tenant_isolation.sql "$WORKDIR/database_modules_tenant_isolation.sql"
           echo "WORKDIR=$WORKDIR" >> "$GITHUB_ENV"
           echo "Prepared $count migrations (25 archived, $((count - 26)) forward candidate(s), 1 local ACL prelude)."
 
@@ -100,9 +103,11 @@ jobs:
           set -euo pipefail
           supabase migration list --local
           eval "$(supabase status -o env | grep '^DB_URL=')"
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f database_modules_security.sql
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f database_modules_tenant_isolation.sql
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f schema-manifest.sql -o schema-manifest.json
           test -s schema-manifest.json
-          echo "Local schema manifest generated ($(wc -c < schema-manifest.json) bytes)."
+          echo "Security contract tests passed; local schema manifest generated ($(wc -c < schema-manifest.json) bytes)."
         working-directory: ${{ runner.temp }}/netlodge-supabase-replay
 
       - name: Upload local schema manifest
