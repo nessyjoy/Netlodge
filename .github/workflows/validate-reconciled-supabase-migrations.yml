@@ -1,6 +1,9 @@
 name: Validate reconciled Supabase migrations
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     paths:
       - "supabase/migrations-reconciled/**"
