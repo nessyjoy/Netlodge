@@ -1,0 +1,74 @@
+name: Validate reconciled Supabase migrations
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - "supabase/migrations-reconciled/**"
+      - ".github/workflows/validate-reconciled-supabase-migrations.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reconciled-migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-install:
+    name: Clean-install replay (local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+
+      - name: Prepare isolated migration workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKDIR="$RUNNER_TEMP/netlodge-supabase-replay"
+          mkdir -p "$WORKDIR/supabase/migrations"
+          cp supabase/config.toml "$WORKDIR/supabase/config.toml"
+
+          index=1
+          while IFS= read -r source; do
+            base="$(basename "$source")"
+            name="${base#????_}"
+            printf -v version '20261209%06d' "$index"
+            cp "$source" "$WORKDIR/supabase/migrations/${version}_${name}"
+            index=$((index + 1))
+          done < <(find supabase/migrations-reconciled -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]_*.sql' | sort)
+
+          count="$(find "$WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)"
+          test "$count" -eq 25
+          echo "WORKDIR=$WORKDIR" >> "$GITHUB_ENV"
+          echo "Prepared $count reconciled migration files."
+
+      - name: Start isolated local Supabase stack
+        run: supabase start
+        working-directory: ${{ runner.temp }}/netlodge-supabase-replay
+
+      - name: Replay all migrations on clean local database
+        run: supabase db reset --local
+        working-directory: ${{ runner.temp }}/netlodge-supabase-replay
+
+      - name: Verify migration history
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase migration list --local
+        working-directory: ${{ runner.temp }}/netlodge-supabase-replay
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
+        working-directory: ${{ runner.temp }}/netlodge-supabase-replay
