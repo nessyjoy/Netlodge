@@ -53,6 +53,7 @@ CREATE POLICY notifications_select_own
 ON public.notifications FOR SELECT TO authenticated
 USING (user_id=(SELECT auth.uid()) AND public.is_active_account((SELECT auth.uid())));
 
+REVOKE ALL ON TABLE public.notifications FROM PUBLIC,anon;
 GRANT SELECT ON public.notifications TO authenticated;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON public.notifications FROM PUBLIC,anon,authenticated;
 
