@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Netlodge 0035: Tenant-safe reporting and analytics
--- Purpose: create security-invoker operational views plus private materialized
+-- Purpose: create security-invoker operational views plus non-exposed materialized
 --          aggregates for revenue and occupancy.
 -- Dependencies: bookings, payments, platform_fees, refunds, operator_balances,
 --               inventory_days, room_types, organizations, permission helpers.
@@ -8,19 +8,19 @@
 --              are stored in a non-exposed schema and never granted to clients.
 --              UTC is the reporting-day boundary. Daily revenue is based on
 --              successful payments and one platform_fees row per payment.
--- Security: private schema inaccessible to anon/authenticated; tenant-scoped
+-- Security: dedicated non-exposed schema inaccessible to anon/authenticated; tenant-scoped
 --           report RPCs; refresh RPC is service_role-only.
--- Rollback: drop RPCs, views, materialized views, indexes, and private schema
+-- Rollback: drop RPCs, views, materialized views, indexes, and dedicated non-exposed schema
 --           only if empty. Reporting snapshots are derived and can be rebuilt.
 -- ============================================================================
 
 BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC,anon,authenticated;
-GRANT USAGE ON SCHEMA private TO service_role;
+REVOKE ALL ON SCHEMA netlodge_private FROM PUBLIC,anon,authenticated;
+GRANT USAGE ON SCHEMA netlodge_private TO service_role;
 
-CREATE MATERIALIZED VIEW private.mv_daily_revenue AS
+CREATE MATERIALIZED VIEW netlodge_netlodge_private.mv_daily_revenue AS
 SELECT
   (p.created_at AT TIME ZONE 'UTC')::date AS revenue_date,
   p.organization_id,
@@ -36,9 +36,9 @@ WHERE p.status='success' AND p.organization_id IS NOT NULL
 GROUP BY 1,2,3;
 
 CREATE UNIQUE INDEX mv_daily_revenue_key
-ON private.mv_daily_revenue(revenue_date,organization_id,currency);
+ON netlodge_netlodge_private.mv_daily_revenue(revenue_date,organization_id,currency);
 
-CREATE MATERIALIZED VIEW private.mv_occupancy AS
+CREATE MATERIALIZED VIEW netlodge_netlodge_private.mv_occupancy AS
 SELECT
   id.date AS occupancy_date,
   rt.property_id,
@@ -50,10 +50,10 @@ FROM public.inventory_days id
 JOIN public.room_types rt ON rt.id=id.room_type_id;
 
 CREATE UNIQUE INDEX mv_occupancy_key
-ON private.mv_occupancy(occupancy_date,room_type_id);
+ON netlodge_netlodge_private.mv_occupancy(occupancy_date,room_type_id);
 
-REVOKE ALL ON private.mv_daily_revenue,private.mv_occupancy FROM PUBLIC,anon,authenticated;
-GRANT SELECT ON private.mv_daily_revenue,private.mv_occupancy TO service_role;
+REVOKE ALL ON netlodge_netlodge_private.mv_daily_revenue,netlodge_netlodge_private.mv_occupancy FROM PUBLIC,anon,authenticated;
+GRANT SELECT ON netlodge_netlodge_private.mv_daily_revenue,netlodge_netlodge_private.mv_occupancy TO service_role;
 
 CREATE OR REPLACE VIEW public.v_booking_funnel
 WITH (security_invoker=true)
@@ -107,8 +107,8 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,auth,pg_temp
 AS $$
 BEGIN
-  REFRESH MATERIALIZED VIEW CONCURRENTLY private.mv_daily_revenue;
-  REFRESH MATERIALIZED VIEW CONCURRENTLY private.mv_occupancy;
+  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_netlodge_private.mv_daily_revenue;
+  REFRESH MATERIALIZED VIEW CONCURRENTLY netlodge_netlodge_private.mv_occupancy;
 END;
 $$;
 
@@ -118,7 +118,7 @@ CREATE OR REPLACE FUNCTION public.get_daily_revenue_report(
   revenue_date date,currency public.currency_code,payment_count bigint,
   gross_revenue bigint,commission bigint,fees bigint,net_earnings bigint
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,private,pg_temp
+SET search_path=pg_catalog,public,auth,netlodge_private,pg_temp
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) THEN RAISE EXCEPTION 'active authenticated account required' USING ERRCODE='42501'; END IF;
@@ -129,7 +129,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT m.revenue_date,m.currency,m.payment_count,m.gross_revenue,m.commission,m.fees,m.net_earnings
-  FROM private.mv_daily_revenue m
+  FROM netlodge_netlodge_private.mv_daily_revenue m
   WHERE m.organization_id=p_organization_id AND m.revenue_date BETWEEN p_from AND p_to
   ORDER BY m.revenue_date,m.currency;
 END;
@@ -141,7 +141,7 @@ CREATE OR REPLACE FUNCTION public.get_occupancy_report(
   occupancy_date date,room_type_id uuid,room_type_name text,
   total integer,held integer,booked integer,blocked integer,available integer,occupancy_pct numeric
 ) LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,private,pg_temp
+SET search_path=pg_catalog,public,auth,netlodge_private,pg_temp
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_active_account(auth.uid()) THEN RAISE EXCEPTION 'active authenticated account required' USING ERRCODE='42501'; END IF;
@@ -152,7 +152,7 @@ BEGIN
   END IF;
   RETURN QUERY
   SELECT m.occupancy_date,m.room_type_id,m.room_type_name,m.total,m.held,m.booked,m.blocked,m.available,m.occupancy_pct
-  FROM private.mv_occupancy m
+  FROM netlodge_netlodge_private.mv_occupancy m
   WHERE m.property_id=p_property_id AND m.occupancy_date BETWEEN p_from AND p_to
   ORDER BY m.occupancy_date,m.room_type_name;
 END;
