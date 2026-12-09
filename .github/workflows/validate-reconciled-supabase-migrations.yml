@@ -52,6 +52,10 @@ jobs:
           cat > "$WORKDIR/supabase/migrations/20261208000000_local_postgres_function_acl.sql" <<'SQL'
           ALTER DEFAULT PRIVILEGES FOR ROLE postgres
             REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role, authenticator, supabase_admin;
+          # Schema-specific default ACLs override global defaults, so revoke
+          # inherited Data API grants explicitly before retaining owner access.
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
           ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
             GRANT EXECUTE ON FUNCTIONS TO postgres;
           SQL
